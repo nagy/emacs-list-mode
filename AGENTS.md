@@ -24,14 +24,19 @@ License: AGPL-3.0-or-later.
   `list-mode-evil-test.el` for the evil layer, and
   `list-mode-test-helper.el` for the fixture row, the fixture mode and
   the macros.
-- `flake.nix` — package build, ERT check, package-lint, checkdoc,
-  devShell, treefmt.
+- `flake.nix` — the flake parts of the house `common` input: package
+  build, ERT check, package-lint, checkdoc, devShell, treefmt.
 
 ## Build and test
 
 - `nix flake check` — the gate.  Run it before a commit.
 - `nix develop -c emacs` — a real Emacs with evil, for an interactive look.
-- `nix fmt` — nixfmt through treefmt.
+- `nix fmt` — the house treefmt settings; only nixfmt matches a file in
+  this tree.
+
+The flake imports `github:nagy/common` and configures `nagy.emacs`, which
+supplies `melpaBuild`, the ERT run, the lint gate and the dev shell.  No
+`default.nix`.
 
 ## Architecture
 
@@ -87,8 +92,8 @@ so a refresh that cannot clear the staleness does not loop under
 `evil-after-load-hook` and calls it when evil already runs.  The setup
 loads `list-mode-evil.el`, which adds its gated hook to `list-mode-hook`
 and enables every open list table.  The package metadata names no evil
-dependency, and the flake supplies the evil load path for the build and
-for the check.
+dependency, and `nagy.emacs.buildRequires` puts evil on the load path of
+the build and of the check.
 
 ### Map rows
 
@@ -250,8 +255,13 @@ that `map-elt` refuses on a dead object.
 - The demo keeps `map-extras` out of the package headers.  The mode and
   the command load it and report it through a `user-error`; the flake
   names no `map-extras` input, so its suites skip without it.
+- Do not restate the version, the description, the licence or the
+  maintainers in `flake.nix`.  `nagy.emacs` reads them from the header of
+  `list-mode.el`, and it stops evaluation on a missing `Version:` or
+  summary and on a maintainer address that nixpkgs does not know.
 - The evil layer stays optional: keep the dependency out of the package
-  headers, and keep the flake's evil load path in the check phase.
+  headers, and name evil in `nagy.emacs.buildRequires` so the build and
+  the check still load it.
 - `list-mode.el` carries the evil setup, and the block sits after
   `(provide 'list-mode)`: the setup loads the layer back, so a require
   before the provide would load this file again.
@@ -291,8 +301,9 @@ window and puts the previous buffer back.  Batch redisplay runs no
 `run-hook-with-args' itself, and the real tty behavior needs a manual
 check.
 
-The evil suite needs evil on the load path; the flake supplies it through
-the package check phase.  Run the suite by hand inside `nix develop`.
+The evil suite needs evil on the load path; `nagy.emacs.buildRequires`
+supplies it, through the wrapper that the ERT phase runs.  Run the suite
+by hand inside `nix develop`.
 
 The map suite covers an alist, a plist and a hash table without a
 dependency, and skips its window and keymap tests unless `map-extras` is

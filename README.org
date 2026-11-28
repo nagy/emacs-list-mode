@@ -298,6 +298,8 @@ nix fmt            # nixfmt
 nix develop        # Emacs with evil, for an interactive look
 #+end_src
 
+Version, description, licence, homepage and maintainers come from the header of ~list-mode.el~, so ~flake.nix~ names only the source, the package name and evil as a build-only dependency.
+
 The ERT suite lives in ~test/~, one file per source file.
 Run it without Nix:
 
