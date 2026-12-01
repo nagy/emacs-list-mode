@@ -16,6 +16,10 @@ License: AGPL-3.0-or-later.
 - `list-mode-map.el` — map-backed row adapter, `list-map-row`, whose
   cells come from the `map.el` protocol, plus `list-map-tree-row` for a
   table that expands.
+- `list-mode-json.el` — one `list-json-table` declaration of a command,
+  the JSON rows it answers and their columns, with the synchronous and
+  asynchronous run, the failure report, the staleness policy, the visit
+  action and the imenu index.
 - `list-mode-demo.el` — the `M-x list-demo` table of live frames,
   windows and buffers, an optional layer over `map-extras`.
 - `list-mode-evil.el` — optional evil layer, one local minor mode.
@@ -107,6 +111,23 @@ no row type either.  The column properties ride the one
 all address it by name.  A map row is a leaf; `list-map-tree-row` adds a
 `child-maker` slot and a `list-row-children` method for a table that
 expands.
+
+### JSON tables
+
+`list-mode-json.el` prints the rows that a CLI command answers as JSON.
+One `list-json-table` holds the command, the row selection, the
+columns and the refresh policy, so a consumer builds one value and
+`list-json-open` or a mode body takes one argument.  The payload
+parses to alists with symbol keys, and a column reads a value through
+its `:path`, a list of object keys and array indices.  `list-json-row`
+is a leaf that includes `list-map-row` and holds the parsed value.  A
+synchronous run waits for the process, an asynchronous run settles in
+a sentinel, and both share the parse, the failure report and the row
+printing.  A generation counter on the buffer drops the answer of a
+run that a later one superseded.  A failed run reports its exit status
+and the first diagnostic line, and keeps the printed rows.  The
+`:stale` policy answers `buffer-stale-function` for the whole table
+and turns on `auto-revert-mode`, so a declared poll actually happens.
 
 ### Demo
 
@@ -252,6 +273,39 @@ that `map-elt` refuses on a dead object.
 - A child key carries the key of its parent.  Two windows may show one
   buffer, and a key must stay unique in the whole table, so the buffer
   row objects must not key on the buffer alone.
+- The one `list-json-table` holds the command, the columns and the run
+  policy.  The buffer-local variable and the struct type share the name,
+  so a mode sets `list-json-table` and calls `list-json-init`, the way a
+  list mode sets `list-mode-columns` and calls `list-mode-init`; it never
+  wires the refresh or the staleness function by hand.
+- `list-json-init` resets the run state of the buffer, the last-run time
+  and the key warning, so a reused buffer starts with a clean table.
+- A JSON column names a `:path` and never the `:key` of a map row.  An
+  integer segment indexes an array, a string or symbol segment names an
+  object key, and the walk falls back from a string to the symbol of
+  its name because `json-parse-string` interns an object key.
+- A column vector is self-evaluating, so a computed formatter or sorter
+  in a literal vector never runs.  Write the columns with a backquote
+  and a comma, and never store a `(list-json-truncate 8)` form as data.
+- A JSON row key comes from a declared `:key` path.  A row whose key is
+  absent falls back to its index with one warning per table, because a
+  reordered answer moves point; never fall back silently.
+- A synchronous run and an asynchronous run share one process path.  The
+  synchronous waiter settles the run itself and then bumps the
+  generation, so a sentinel that arrives late drops its answer.
+- A failed run reports the exit status and the first diagnostic line and
+  keeps the printed rows.  A table that lost its command output must
+  still show the last answer that it had.
+- A failed run records the attempt in `list-json--last-run` as well as a
+  successful one, so a numeric `:stale` policy retries at its own pace and
+  not on every poll of `auto-revert-mode`.
+- A JSON table's `:stale` policy is the whole-table answer and turns on
+  `auto-revert-mode`, so `:stale nil` is the way to leave a table alone.
+  The pass answers nil while a run is in flight, so a poll never kills the
+  answer that it waits for, and the row staleness of the base does not
+  apply while a policy is set.
+- The JSON row is flat.  A tree row that includes `list-json-row` may add
+  a child maker later, but a plain JSON row stays a leaf.
 - The demo keeps `map-extras` out of the package headers.  The mode and
   the command load it and report it through a `user-error`; the flake
   names no `map-extras` input, so its suites skip without it.
@@ -305,6 +359,11 @@ The evil suite needs evil on the load path; `nagy.emacs.buildRequires`
 supplies it, through the wrapper that the ERT phase runs.  Run the suite
 by hand inside `nix develop`.
 
+The JSON suite runs `sh` one-liners, so it needs a POSIX shell and no
+other dependency.  It covers both run modes, the failure that keeps the
+printed rows, the key fallback, the staleness policy, the visit action
+and the imenu index.
+
 The map suite covers an alist, a plist and a hash table without a
 dependency, and skips its window and keymap tests unless `map-extras` is
 on the load path.  The demo suite skips every test the same way.  The
@@ -317,5 +376,6 @@ flake names no `map-extras` input, so verify both by hand with
 |---|---|---|
 | Emacs 31.1 | required | `cl-defmethod` dispatches on a `cl-defstruct` type, and the table uses vector rows. |
 | `map.el` | builtin | `list-map-row` reads its cells through `map-elt`. |
+| `json.el` | builtin | `list-mode-json.el` parses the payload and renders an array or an object cell. |
 | map-extras | optional | Widens `map.el` to windows, buffers, frames and the other builtin objects, for `list-mode-map.el` and `list-mode-demo.el`. |
 | evil | optional | Only `list-mode-evil.el` needs it, and the package headers keep it out. |

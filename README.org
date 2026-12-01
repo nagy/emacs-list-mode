@@ -14,6 +14,7 @@ A row whose data went away answers so, and the table dims it without refreshing 
 
 The package needs Emacs 31.1 and nothing else.
 Two optional libraries unlock an extra file each: evil for the evil layer, and [[https://github.com/nagy/emacs-map-extras][map-extras]] for the frame, window and buffer demo.
+The JSON layer needs no extra library, because parsing and process handling are builtin.
 
 #+begin_src emacs-lisp
 (require 'list-mode)
@@ -151,6 +152,96 @@ A live object changes under its row while two rows that wrap it still compare ~e
 A plain map row is a leaf.
 ~list-map-tree-row~ adds the one slot that a tree needs, a maker that answers the child rows of a row.
 A child key must stay unique in the whole table, so a maker that wraps one object at two places, as two windows that show one buffer do, builds its child keys from the key of the parent.
+
+* JSON tables
+
+~list-mode-json.el~ prints the rows that a CLI command answers as JSON.
+One ~list-json-table~ holds the command, the row selection, the columns and the refresh policy, so a consumer states what it wants and the library runs it.
+
+#+begin_src emacs-lisp
+(require 'list-mode-json)
+
+(list-json-open
+ (list-json-table-create
+  :name "restic"
+  :program "restic"
+  :args '("--repo" "/srv/backup" "--no-lock" "snapshots" "--json")
+  :key '("id")
+  :stale 'always
+  :visit (list-json-visit-file '("paths" 0))
+  :columns
+  `[("ID" 8 t :path ("id") :face font-lock-keyword-face
+     :formatter ,(list-json-truncate 8))
+    ("Time" 16 ,(list-json-sort-time '("time"))
+     :path ("time") :formatter list-json-format-time)
+    ("Paths" 0 nil :path ("paths")
+     :formatter list-json-format-join)]))
+#+end_src
+
+A column names a ~:path~ and not the ~:key~ of a map row, because JSON nests.
+A path is a list of object keys and array indices: ~("config" "Listen")~, ~("peers" 0 "address")~.
+A string is one segment, and a symbol names its string, so ~id~ and ~"id"~ read the same key.
+~json-parse-string~ interns the key of an object as a symbol, and the walk reads either form.
+A column without a ~:path~, and a path that a row does not hold, print an empty cell.
+
+The default formatter prints a string as itself, a number as its decimal text, ~true~ and ~false~ as their words, ~null~ as empty text, and an array or an object as compact JSON.
+The ~:formatter~ of a column replaces it, and its ~:face~ paints it, as in any table.
+A column vector is self-evaluating, so a computed formatter or sorter needs a backquote and a comma, as above.
+
+| Slot          | Meaning                                                                   |
+|---------------+---------------------------------------------------------------------------|
+| ~name~        | Buffer, process and mode-line name                                        |
+| ~program~     | Executable                                                                |
+| ~args~        | Argument list, or a function of the table that answers one                |
+| ~directory~   | Directory of the run: nil for ~default-directory~, a string or a function |
+| ~environment~ | Extra variables: an alist, or a function of the table                     |
+| ~timeout~     | Seconds that a run may take, or nil                                       |
+| ~sync~        | Non-nil waits for the answer, nil settles in a sentinel                   |
+| ~rows~        | JSON path of the row array, or nil when the payload is that array         |
+| ~key~         | JSON path of the row key; nil keys on the index and warns once            |
+| ~columns~     | The ~list-mode-columns~ vector                                            |
+| ~sort~        | The ~list-mode-default-sort-key~                                          |
+| ~stale~       | ~always~, a number of seconds, a function of the table, or nil            |
+| ~visit~       | Function of a row that ~RET~ calls, or nil                                |
+
+A mode declares the same struct in its body and calls ~list-json-init~:
+
+#+begin_src emacs-lisp
+(define-derived-mode restic-list-mode list-json-mode "Restic"
+  (setq-local list-json-table (list-json-table-create ...))
+  (list-json-init))
+#+end_src
+
+~list-json-init~ installs the columns, the sort key and the refresh function, so ~g~ and ~revert-buffer~ run the command again.
+
+A synchronous declaration waits for the command and prints the rows before it returns.
+An asynchronous one keeps Emacs responsive, and a later run drops the answer of a run that it superseded.
+Either way a failed command reports its exit status and the first line of its diagnostics, and the table keeps the rows that it printed.
+
+~C-c C-k~ kills the running command, and a killed run cannot print.
+~C-c C-r~ runs the command again.
+
+A ~:stale~ policy answers ~buffer-stale-function~ for the whole table and turns on ~auto-revert-mode~: ~always~ runs the command on every poll, a number of seconds runs it when the last run is that old, and a function answers for itself.
+A run in flight answers nil, so a slow command is never killed by the next poll, and a failed run counts as an attempt, so a failing command does not retry on every poll.
+Set it to nil to leave the table alone.
+
+~list-json-mode~ puts one entry per printed row on the imenu, named by the first cell, and ~RET~ runs the ~visit~ action.
+~list-json-visit-file~ and ~list-json-visit-url~ build an action from a path of the row.
+
+| Helper                                        | Answer                                      |
+|-----------------------------------------------+---------------------------------------------|
+| ~list-json-cell-text~                         | The default formatter of a JSON value       |
+| ~list-json-format-join~                       | An array joined by a comma                  |
+| ~list-json-truncate~                          | A formatter that shortens a cell to a width |
+| ~list-json-format-time~                       | An ISO 8601 value as a local date and time  |
+| ~list-json-sort-number~                       | A sorter by the number at a path            |
+| ~list-json-sort-time~                         | A sorter by the time at a path              |
+| ~list-json-row-elt~                           | The value at a path in one row              |
+| ~list-json-visit-file~, ~list-json-visit-url~ | A visit action from a path                  |
+| ~list-json-refresh~, ~list-json-cancel~       | Run the command again, or kill it           |
+
+A JSON row is a leaf today.
+~list-json-row~ includes ~list-map-row~ and holds the parsed value, so a tree row can include it later without touching a column, a path or a command.
 
 * Demo
 
@@ -308,7 +399,9 @@ emacs --batch -L . -L test -L "$EVIL_LOAD_PATH" -L ../emacs-map-extras \
   -l test/list-mode-test-helper.el \
   -l test/list-mode-test.el -l test/list-mode-map-test.el \
   -l test/list-mode-demo-test.el -l test/list-mode-evil-test.el \
+  -l test/list-mode-json-test.el \
   -f ert-run-tests-batch-and-exit
 #+end_src
 
 The builtin-object tests of the map row and the demo suite load ~map-extras~ when it is on the load path, and skip otherwise.
+The JSON suite runs a ~sh~ one-liner, so it needs a POSIX shell and nothing else.

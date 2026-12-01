@@ -25,6 +25,26 @@ A map row that answers child rows from a maker, the `list-map-tree-row` of `list
 A plain map row stays a leaf, so a table expands only the rows whose type carries a maker.
 _Avoid_: Expandable map row, parent row
 
+**JSON table**:
+The `list-json-table` of `list-mode-json.el`, one declaration of a command, the rows it answers and the columns that print them.
+A mode installs it and calls `list-json-init`.
+_Avoid_: Source, spec, config
+
+**JSON row**:
+A row whose object is one parsed JSON value, the `list-json-row` of `list-mode-json.el`.
+A column reads it through a JSON path.
+_Avoid_: JSON entry, json row
+
+**JSON path**:
+The `:path` of a column of a JSON table, a list of object keys and array indices that names one value of a row.
+An integer segment indexes an array, and a string or symbol segment names an object key.
+_Avoid_: Selector, accessor
+
+**Run**:
+One execution of the command of a JSON table, synchronous or asynchronous.
+A run that a later run superseded drops its answer.
+_Avoid_: Fetch, execution
+
 **Cell**:
 One value of a row for one column, as the `list-row-cells` method answers it.
 The first cell is a string, and the base puts the indentation of the depth in front of it.
