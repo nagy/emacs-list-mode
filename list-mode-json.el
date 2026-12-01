@@ -483,10 +483,10 @@ printing; only the wait differs."
               (progn
                 (list-json--fail
                  table nil (format "Timed out after %s seconds" timeout))
-                (cl-incf list-json--generation)
+                (incf list-json--generation)
                 (delete-process process))
             (list-json--settle process generation buffer output errors table)
-            (cl-incf list-json--generation)))))))
+            (incf list-json--generation)))))))
 
 (defun list-json--settle (process generation buffer output errors table)
   "Print the answer of PROCESS unless a later run superseded it.
@@ -516,7 +516,7 @@ The context is PROCESS, GENERATION, BUFFER, OUTPUT and ERRORS, and
 the synchronous caller waits on it.  With WAIT, leave the timeout
 to the caller, which waits for the answer itself."
   (let* ((buffer (current-buffer))
-         (generation (cl-incf list-json--generation))
+         (generation (incf list-json--generation))
          (output (generate-new-buffer " *list-json output*"))
          (errors (generate-new-buffer " *list-json errors*"))
          (default-directory (list-json--directory table))
@@ -557,7 +557,7 @@ to the caller, which waits for the answer itself."
                    (with-current-buffer buffer
                      (list-json--fail
                       table nil (format "Timed out after %s seconds" timeout))
-                     (cl-incf list-json--generation))
+                     (incf list-json--generation))
                    (delete-process process))))))
       (list process generation buffer output errors))))
 
@@ -581,7 +581,7 @@ a declared `:stale' policy re-reads the command on its own."
   "Kill the command that the current table runs, if any.
 The answer that the killed run would have printed is dropped."
   (interactive)
-  (cl-incf list-json--generation)
+  (incf list-json--generation)
   (list-json--stop-timer)
   (when (process-live-p list-json--process)
     (delete-process list-json--process))

@@ -1366,7 +1366,7 @@ last selected row names that row alone."
         (while (and (not (eobp))
                     (<= (line-beginning-position) last))
           (let ((row (list-mode--line-row-at (point))))
-            (when (and row (not (gethash row seen)))
+            (when (and row (not (hash-table-contains-p row seen)))
               (puthash row t seen)
               (push row rows)))
           (forward-line 1)))

@@ -655,7 +655,7 @@
       (cl-letf (((symbol-function 'display-warning)
                  (lambda (_type message &rest _)
                    (when (string-match-p "Cells of" message)
-                     (cl-incf warnings)))))
+                     (incf warnings)))))
         (list-mode-set-rows
          (list (list-mode-test-row "a" "alpha")
                (list-mode-test-broken-row-create :key "bad")))
