@@ -6,7 +6,7 @@
 A base major mode for read-only Emacs tables whose every row is an object.
 
 The mode derives from [[https://www.gnu.org/software/emacs/manual/html_node/elisp/Tabulated-List-Mode.html][tabulated list mode]], so a table keeps clickable column headers, sorting, column widening and point keeping across a reprint.
-A derived mode hands the buffer a list of row structs, and this package renders the table from them.
+A derived mode hands the buffer its rows, and this package renders the table from them.
 A row expands into child rows, to any depth, and a mode may load those child rows in the background.
 A row whose data went away answers so, and the table dims it without refreshing itself.
 
@@ -55,7 +55,8 @@ A derived mode declares its columns, calls ~list-mode-init~, and prints through 
 
 * Rows
 
-A row is a ~cl-defstruct~ that includes ~list-row~, so Emacs dispatches ~cl-defmethod~ on its type.
+A row is any object that answers the row generics, so a mode that already has records of its own hands them over as they are.
+The shortest way in is a ~cl-defstruct~ that includes ~list-row~, which answers every generic out of the box, and Emacs then dispatches ~cl-defmethod~ on the type of the struct.
 A struct, not a class, because a record compares with ~equal~, and because a row is plain data that a mode builds and rebuilds.
 
 | Slot         | Meaning                                                                   |
@@ -65,6 +66,10 @@ A struct, not a class, because a record compares with ~equal~, and because a row
 | ~expanded~   | Non-nil when the table shows them                                         |
 | ~child-rows~ | ~nil~ for an unknown answer, ~:pending~ for a fetch in flight, or a list   |
 | ~cell-faces~ | Alist of a column name to a face that paints that cell for this row       |
+
+The table reaches those five fields through ~list-row-key~, ~list-row-expanded~, ~list-row-expandable~, ~list-row-child-rows~ and ~list-row-cell-faces~, so a row type of a mode's own keeps its state where it likes.
+All but the key and the faces have a ~setf~ method, and the struct accessors stay private behind the generics.
+The faces and the staleness test answer ~nil~ unless a row type overrides them, so a row that paints nothing declares nothing.
 
 The key is the identity of the printed line, so a refresh that builds new row objects keeps point on the same row.
 Keep a key stable across a refresh and unique in one table.
@@ -83,7 +88,7 @@ A repeated key still prints each line with its own row, and the table warns abou
 The first cell must be a string, because the base puts the indentation of the depth in front of it.
 A cell after the first takes any value that ~tabulated-list-print-entry~ accepts, such as a string, a cons of a label and properties, or an image.
 
-A face is declared, never painted: the column carries a ~:face~, and a row that needs another face for one cell names the column in its ~cell-faces~ slot.
+A face is declared, never painted: the column carries a ~:face~, and a row that needs another face for one cell answers ~list-row-cell-faces~ with the column name and its face.
 The base paints the cell text, so a mode declares nothing twice and calls ~propertize~ nowhere.
 
 #+begin_src emacs-lisp
@@ -299,8 +304,10 @@ The numeric prefix of ~list-mode-sort~ names the column from 0.
 A mode sets ~list-mode-refresh-function~ to a function that reads new rows and calls ~list-mode-set-rows~.
 ~revert-buffer~ reaches it, so ~g~ and ~auto-revert-mode~ work.
 
-~list-mode-set-rows~ prints nothing when the new list compares ~equal~ to the installed one, so point, the window start and every open row survive a refresh that found no change.
+~list-mode-set-rows~ takes a list or a vector of rows.
+It prints nothing when the new list compares ~equal~ to the installed one, so point, the window start and every open row survive a refresh that found no change.
 Any other list keeps the expansion state of a row that shares its key path, at any depth and even below a collapsed ancestor, and drops the cached child rows, because the new row may print different children.
+A row that answers no row generic fails the print, and the setter puts the previous rows back, so a broken refresh leaves the lines on screen.
 
 * Staleness
 

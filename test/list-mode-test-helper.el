@@ -97,6 +97,12 @@ row is expandable when it holds child rows or a slow fetch."
     (setf (list-row-expandable row) (and (or kids slow) t))
     row))
 
+(defun list-mode-test-set-cell-faces (row faces)
+  "Give ROW the cell FACES, an alist of a column name to a face.
+A row declares its faces when it is built and `list-row-cell-faces'
+is read-only, so a test of the paint reaches the slot instead."
+  (setf (list-row--cell-faces row) faces))
+
 (defvar list-mode-test-sort nil
   "Sort state that `list-mode-test-mode' installs.
 Bind the variable around the mode call to start a sorted table.")

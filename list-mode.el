@@ -30,9 +30,8 @@
 ;; A base major mode for a read-only table whose every row is an
 ;; object.  The mode derives from `tabulated-list-mode', so the table
 ;; keeps clickable column headers, sorting, column widening and point
-;; keeping across a reprint.  A derived mode hands the buffer a list
-;; of `list-row' structs, and this library renders the table from
-;; them:
+;; keeping across a reprint.  A derived mode hands the buffer its
+;; rows, and this library renders the table from them:
 ;;
 ;;   (setq-local list-mode-columns
 ;;               [("Name" 30 t) ("Size" 8 t) ("Note" 0 nil)])
@@ -40,13 +39,17 @@
 ;;   (list-mode-init)
 ;;   (list-mode-set-rows rows)
 ;;
-;; A row is a `cl-defstruct' that includes `list-row'.  A struct, not
-;; a `cl-defclass', because a record compares with `equal', so a row
-;; key works as a hash key and as the tabulated list identity, and
-;; because Emacs dispatches `cl-defmethod' on a struct type, including
-;; the children of an `:include' parent.  A row therefore controls its
-;; own cells, its own children and its own visit action through a
-;; generic function, and the base needs no type test.
+;; A row is any object that answers the row generics.  The easy way is
+;; a `cl-defstruct' that includes `list-row'.  A struct, not a
+;; `cl-defclass', because a record compares with `equal', so a row key
+;; works as a hash key and as the tabulated list identity, and because
+;; Emacs dispatches `cl-defmethod' on a struct type, including the
+;; children of an `:include' parent.  A row therefore controls its own
+;; cells, its own children and its own visit action through a generic
+;; function, and the base needs no type test.  A mode that already has
+;; records of its own answers those generics on them -- its cell
+;; method, its key, its expansion state, and a face or a staleness
+;; test where it has one -- and hands them over as they are.
 ;;
 ;;   (cl-defstruct (my-row (:include list-row)) name size)
 ;;
@@ -109,6 +112,18 @@
 ;;
 ;; Design notes for a change in this file:
 ;;
+;; - A row is any object that answers the row generics, and the state
+;;   that the table keeps on a row is reached through generics too.
+;;   The struct accessors of `list-row' carry the `list-row--' prefix
+;;   and the public names, `list-row-key' and its family, stand on
+;;   top, so the base never reads a slot that a row of a mode's own
+;;   could not answer.  `list-row-cell-faces' stays read-only,
+;;   because the base only reads a face declaration.
+;; - `list-mode-set-rows' takes a list or a vector and tests no row
+;;   type.  A value that answers no row generic fails in that generic
+;;   with the name of its type, which is a better message than a type
+;;   test, and the setter puts the previous rows back, so a refresh of
+;;   a broken table keeps the lines that it printed.
 ;; - The tabulated list ID is `list-row-key' and never the row object.
 ;;   `tabulated-list-print' restores point by comparing the ID with
 ;;   `equal', and a row whose child rows loaded no longer compares
@@ -223,7 +238,8 @@ table on its own."
 
 ;;; Rows
 
-(cl-defstruct (list-row (:constructor list-row-create))
+(cl-defstruct (list-row (:constructor list-row-create)
+                        (:conc-name list-row--))
   "Base row of a list table.
 KEY is the identity of the row in its table, any value that `equal'
 compares.  The tabulated list ID is this value, so a refresh that
@@ -238,12 +254,95 @@ paints that cell with, which wins over the `:face' of the column.
 The base paints a string cell and a cons of text and button
 properties, and it leaves the indentation of the first cell
 unpainted, so the answer of `list-row-cells' stays plain text for
-the fitting and the sorting."
+the fitting and the sorting.
+The table reaches every slot through a generic function,
+`list-row-key' and its family, so a row type of a mode's own may
+keep the state of a row anywhere."
   key
   expandable
   expanded
   child-rows
   cell-faces)
+
+(cl-defgeneric list-row-key (row)
+  "Return the key of ROW.
+The key is the identity of the printed line, so it must stay unique
+in one table and stable across a refresh.  Keep it cheap to compare
+and to print: an automatic refresh warns about a duplicate."
+  (error "Row type %S defines no `list-row-key' method" (type-of row)))
+
+(cl-defmethod list-row-key ((row list-row))
+  "Return the key of the row struct ROW."
+  (list-row--key row))
+
+(cl-defgeneric list-row-expanded (row)
+  "Return non-nil when the table shows the child rows of ROW."
+  (error "Row type %S defines no `list-row-expanded' method" (type-of row)))
+
+(cl-defmethod list-row-expanded ((row list-row))
+  "Return non-nil when the table shows the child rows of the row ROW."
+  (list-row--expanded row))
+
+(cl-defgeneric (setf list-row-expanded) (value row)
+  "Set to VALUE whether the table shows the child rows of ROW."
+  (ignore value)
+  (error "Row type %S defines no `list-row-expanded' method" (type-of row)))
+
+(cl-defmethod (setf list-row-expanded) (value (row list-row))
+  "Set to VALUE whether the table shows the child rows of the row ROW."
+  (setf (list-row--expanded row) value))
+
+(cl-defgeneric list-row-expandable (row)
+  "Return non-nil when ROW can show child rows."
+  (error "Row type %S defines no `list-row-expandable' method"
+         (type-of row)))
+
+(cl-defmethod list-row-expandable ((row list-row))
+  "Return whether the row struct ROW can show child rows."
+  (list-row--expandable row))
+
+(cl-defgeneric (setf list-row-expandable) (value row)
+  "Set to VALUE whether ROW can show child rows."
+  (ignore value)
+  (error "Row type %S defines no `list-row-expandable' method"
+         (type-of row)))
+
+(cl-defmethod (setf list-row-expandable) (value (row list-row))
+  "Set to VALUE whether the row struct ROW can show child rows."
+  (setf (list-row--expandable row) value))
+
+(cl-defgeneric list-row-child-rows (row)
+  "Return the cached child rows of ROW.
+The answer is nil for a row whose child rows no one asked for,
+:pending while a fetch runs, or the list of child rows."
+  (error "Row type %S defines no `list-row-child-rows' method"
+         (type-of row)))
+
+(cl-defmethod list-row-child-rows ((row list-row))
+  "Return the cached child rows of the row struct ROW."
+  (list-row--child-rows row))
+
+(cl-defgeneric (setf list-row-child-rows) (value row)
+  "Set the cached child rows of ROW to VALUE."
+  (ignore value)
+  (error "Row type %S defines no `list-row-child-rows' method"
+         (type-of row)))
+
+(cl-defmethod (setf list-row-child-rows) (value (row list-row))
+  "Set the cached child rows of the row struct ROW to VALUE."
+  (setf (list-row--child-rows row) value))
+
+(cl-defgeneric list-row-cell-faces (row)
+  "Return the faces that paint cells of ROW.
+The answer is an alist of a column name to a face, which wins over
+the `:face' of that column.  A row type that paints no cell of its
+own answers nothing, and the base never writes the answer."
+  (ignore row)
+  nil)
+
+(cl-defmethod list-row-cell-faces ((row list-row))
+  "Return the cell faces of the row struct ROW."
+  (list-row--cell-faces row))
 
 (cl-defstruct (list-row-placeholder (:include list-row)
                                     (:constructor list-row-placeholder-create))
@@ -296,29 +395,32 @@ prints, on every redisplay of the table.  A row whose test costs a
 network read or a file stat leaves this method at nil and lets
 `list-mode-stale-function' answer for the table instead.")
 
-(cl-defmethod list-row-cells ((row list-row) _columns)
+(cl-defmethod list-row-cells (row _columns)
   "Signal that ROW has no cell definition."
   (error "Row type %S defines no `list-row-cells' method" (type-of row)))
 
-(cl-defmethod list-row-children ((_row list-row))
-  "Return no child rows, because a plain row is a leaf."
+(cl-defmethod list-row-children (_row)
+  "Return no child rows, because a row without a maker is a leaf."
   nil)
 
-(cl-defmethod list-row-expandable-p ((row list-row))
-  "Return non-nil when the slots of ROW allow an expansion.
-A stale row never expands, because its child rows would read the
-data that went away."
+(cl-defmethod list-row-expandable-p (row)
+  "Return non-nil when the state of ROW allows an expansion.
+A row expands when it says it is expandable, when its child rows
+are :pending, or when it already holds child rows.  A stale row
+never expands, because its child rows would read the data that
+went away."
   (and (not (list-row-stale-p row))
-       (or (list-row-expandable row)
-           (eq (list-row-child-rows row) :pending)
-           (and (consp (list-row-child-rows row)) t))))
+       (let ((children (list-row-child-rows row)))
+         (or (list-row-expandable row)
+             (eq children :pending)
+             (and (consp children) t)))))
 
-(cl-defmethod list-row-visit ((row list-row))
+(cl-defmethod list-row-visit (row)
   "Signal that ROW has no visit action."
   (user-error "Row type %S defines no visit action" (type-of row)))
 
-(cl-defmethod list-row-stale-p ((_row list-row))
-  "Return nil, because a plain row holds no data that can go stale."
+(cl-defmethod list-row-stale-p (_row)
+  "Return nil, because a row holds no data that can go stale by itself."
   nil)
 
 (cl-defmethod list-row-cells ((row list-row-placeholder) columns)
@@ -1133,9 +1235,14 @@ WINDOW hints the window whose width decides the columns."
 
 A derived mode sets `list-mode-columns' and its own fetchers, calls
 `list-mode-init', and prints through `list-mode-set-rows'.  A row is
-a `list-row' struct that overrides `list-row-cells',
-`list-row-children', `list-row-visit' and `list-row-stale-p' as it
-needs.
+any object that answers `list-row-cells', `list-row-children',
+`list-row-expandable-p', `list-row-visit' and `list-row-stale-p',
+which a `list-row' struct answers out of the box.  A row type of a
+mode's own also answers the state generics, `list-row-key',
+`list-row-expanded', `list-row-expandable', `list-row-child-rows'
+and `list-row-cell-faces'.  The table reads the key and the faces
+and sets the three between them.  A row type that paints no cell
+of its own leaves `list-row-cell-faces' at nil.
 
 \\{list-mode-map}"
   :group 'list
@@ -1191,24 +1298,30 @@ prints its first table."
 
 (defun list-mode-set-rows (rows)
   "Install ROWS as the top-level rows of the current table.
-ROWS is a list of `list-row' objects, and a key must stay unique in
-one table.  A list that `equal' compares to the installed rows
-reprints nothing, so an automatic refresh that found no change keeps
-point, the window start and every open row.  Any other list keeps
-the expansion state of every row that shares its key path, at any
-depth and even below a collapsed ancestor, and drops the cached
-child rows, so a fresh table re-reads them."
+ROWS is a list or a vector of row objects, and a key must stay
+unique in one table.  A list that `equal' compares to the installed
+rows reprints nothing, so an automatic refresh that found no change
+keeps point, the window start and every open row.  Any other list
+keeps the expansion state of every row that shares its key path, at
+any depth and even below a collapsed ancestor, and drops the cached
+child rows, so a fresh table re-reads them.  A row that answers no
+row generic fails the print, and the table keeps what it printed
+before."
   (unless (derived-mode-p 'list-mode)
     (user-error "The current buffer is not a list-mode buffer"))
-  (unless (listp rows)
-    (user-error "ROWS must be a list"))
-  (dolist (row rows)
-    (unless (list-row-p row)
-      (user-error "Not a list row: %S" row)))
-  (unless (equal rows list-mode-rows)
-    (list-mode--record-expansion list-mode-rows nil)
-    (setq-local list-mode-rows rows)
-    (list-mode-reprint)))
+  (unless (or (listp rows) (vectorp rows))
+    (user-error "ROWS must be a list or a vector"))
+  (let ((rows (if (listp rows) rows (append rows nil)))
+        (previous list-mode-rows))
+    (unless (equal rows previous)
+      (list-mode--record-expansion previous nil)
+      (setq-local list-mode-rows rows)
+      (condition-case error
+          (list-mode-reprint)
+        (error
+         (setq-local list-mode-rows previous)
+         (list-mode-reprint)
+         (signal (car error) (cdr error)))))))
 
 (defun list-mode-reprint (&optional window)
   "Print the rows of the current table again.
@@ -1243,8 +1356,6 @@ state of ROW, so an answer that arrives after the user collapsed
 the row leaves it collapsed.  The function finds the buffer that
 prints ROW, so a callback may run in any buffer, and a ROW that no
 table prints takes the answer without a reprint."
-  (unless (list-row-p row)
-    (user-error "Not a list row: %S" row))
   (let ((expanded (list-row-expanded row))
         (buffer (list-mode--row-buffer row)))
     (setf (list-row-child-rows row) children)
@@ -1266,8 +1377,6 @@ table prints takes the answer without a reprint."
 (defun list-mode-forget-children (row)
   "Drop the cached child rows of ROW.
 The next expanded print of ROW calls `list-row-children' again."
-  (unless (list-row-p row)
-    (user-error "Not a list row: %S" row))
   (setf (list-row-child-rows row) nil))
 
 ;;; Reading the table

@@ -116,7 +116,7 @@
 (ert-deftest list-mode-paints-a-declared-cell-face ()
   "The base paints the cell that a row declares a face for."
   (let ((row (list-mode-test-row "a" "alpha" :note "note")))
-    (setf (list-row-cell-faces row) '(("Note" . font-lock-keyword-face)))
+    (list-mode-test-set-cell-faces row '(("Note" . font-lock-keyword-face)))
     (list-mode-test--with-table (list row)
       (goto-char (point-min))
       (search-forward "note")
@@ -147,7 +147,7 @@
 (ert-deftest list-mode-row-face-wins-over-the-column-face ()
   "An entry of `list-row-cell-faces' overrides the column `:face'."
   (let ((row (list-mode-test-row "a" "alpha" :note "note")))
-    (setf (list-row-cell-faces row) '(("Note" . font-lock-warning-face)))
+    (list-mode-test-set-cell-faces row '(("Note" . font-lock-warning-face)))
     (with-temp-buffer
       (list-mode-test-mode)
       (setq-local list-mode-columns
@@ -164,7 +164,7 @@
   "A declared face reaches a cons cell without dropping its button."
   (let ((row (list-mode-test-row "a" "alpha"
                                  :note '("run" help-echo "go"))))
-    (setf (list-row-cell-faces row) '(("Note" . font-lock-keyword-face)))
+    (list-mode-test-set-cell-faces row '(("Note" . font-lock-keyword-face)))
     (list-mode-test--with-table (list row)
       (goto-char (point-min))
       (search-forward "run")
@@ -177,7 +177,7 @@
   "A face declaration that paints nothing is reported once per table."
   (let ((row (list-mode-test-row "a" "alpha"))
         (warnings nil))
-    (setf (list-row-cell-faces row) '(("Nope" . bold)))
+    (list-mode-test-set-cell-faces row '(("Nope" . bold)))
     (cl-letf (((symbol-function 'display-warning)
                (lambda (_type message &rest _)
                  (push message warnings))))
@@ -225,7 +225,7 @@
   "A face on the first cell paints no indentation."
   (let* ((child (list-mode-test-row "a1" "one"))
          (row (list-mode-test-row "a" "a" :kids (list child))))
-    (setf (list-row-cell-faces child) '(("Name" . font-lock-keyword-face)))
+    (list-mode-test-set-cell-faces child '(("Name" . font-lock-keyword-face)))
     (list-mode-test--with-table (list row)
       (list-mode-test--goto-row "a")
       (list-mode-toggle-row)
@@ -969,9 +969,165 @@ that ignored its cells printed past the edge of the window."
 ;;; Parameters
 
 (ert-deftest list-mode-set-rows-names-a-non-row ()
-  "The setter refuses an object that is not a row."
+  "The setter refuses an object that answers no row method, by type."
   (list-mode-test--with-table nil
-    (should-error (list-mode-set-rows (list "x")) :type 'user-error)))
+    (let ((error (should-error (list-mode-set-rows (list "x")))))
+      (should (equal 'error (car error)))
+      (should (string-match-p "string" (cadr error)))
+      (should (string-match-p "list-row-key" (cadr error))))))
+
+;;; Foreign rows
+
+(cl-defstruct list-mode-test-probe
+  "Row of the fixture table that does not include `list-row'.
+KEY is the identity of the row, LABEL its first cell and KIDS the
+child rows.  EXPANDED and EXPANDABLE hold the table state that the
+state generics read and write, and the type answers them through
+its own slots because it is no `list-row' at all."
+  key label kids expanded expandable)
+
+(cl-defmethod list-row-cells ((row list-mode-test-probe) _columns)
+  "Return the cells of the probe ROW."
+  (vector (or (list-mode-test-probe-label row) "")))
+
+(cl-defmethod list-row-key ((row list-mode-test-probe))
+  "Return the key of the probe ROW."
+  (list-mode-test-probe-key row))
+
+(cl-defmethod list-row-expanded ((row list-mode-test-probe))
+  "Return whether the table shows the child rows of the probe ROW."
+  (list-mode-test-probe-expanded row))
+
+(cl-defmethod (setf list-row-expanded) (value (row list-mode-test-probe))
+  "Set to VALUE whether the table shows the child rows of the probe ROW."
+  (setf (list-mode-test-probe-expanded row) value))
+
+(cl-defmethod list-row-expandable ((row list-mode-test-probe))
+  "Return whether the probe ROW can show child rows."
+  (list-mode-test-probe-expandable row))
+
+(cl-defmethod (setf list-row-expandable) (value (row list-mode-test-probe))
+  "Set to VALUE whether the probe ROW can show child rows."
+  (setf (list-mode-test-probe-expandable row) value))
+
+(cl-defmethod list-row-child-rows ((row list-mode-test-probe))
+  "Return the cached child rows of the probe ROW."
+  (list-mode-test-probe-kids row))
+
+(cl-defmethod (setf list-row-child-rows) (value (row list-mode-test-probe))
+  "Set the cached child rows of the probe ROW to VALUE."
+  (setf (list-mode-test-probe-kids row) value))
+
+(cl-defstruct list-mode-test-bare-row
+  "Row of the fixture table that answers only its key and its cells.
+Such a row is what a mode gets when it forgets the state generics."
+  key label)
+
+(cl-defmethod list-row-key ((row list-mode-test-bare-row))
+  "Return the key of the bare ROW."
+  (list-mode-test-bare-row-key row))
+
+(cl-defmethod list-row-cells ((row list-mode-test-bare-row) _columns)
+  "Return the cells of the bare ROW."
+  (vector (or (list-mode-test-bare-row-label row) "")))
+
+(defun list-mode-test-probe-row (key label &rest kids)
+  "Return a probe row of KEY and LABEL over KIDS."
+  (make-list-mode-test-probe :key key :label label :kids kids
+                             :expandable (and kids t)))
+
+(ert-deftest list-mode-foreign-row-prints ()
+  "A row type that does not include `list-row' prints in a table."
+  (list-mode-test--with-table (list (list-mode-test-probe-row "p" "probe"))
+    (should (equal '("p") (list-mode-test--visible-keys)))
+    (should (string-match-p "probe" (list-mode-test--line)))
+    (should (eq 'list-mode-test-probe (type-of (list-mode-row-at-point))))
+    (should (equal '("p") (list-mode-key-path-at-point)))
+    (should-not (list-row-cell-faces (list-mode-row-at-point)))))
+
+(ert-deftest list-mode-foreign-row-answers-no-cell-definition ()
+  "An object without a cells method names its type."
+  (let ((error (should-error (list-row-cells (vector 1) []))))
+    (should (equal 'error (car error)))
+    (should (string-match-p "vector" (cadr error)))))
+
+(ert-deftest list-mode-set-rows-takes-a-vector ()
+  "`list-mode-set-rows' takes any sequence of rows, not only a list."
+  (list-mode-test--with-table (vector (list-mode-test-probe-row "a" "alpha")
+                                      (list-mode-test-probe-row "b" "beta"))
+    (should (equal '("a" "b") (list-mode-test--visible-keys)))
+    (should (equal 2 (count-lines (point-min) (point-max))))))
+
+(ert-deftest list-mode-set-rows-rejects-a-non-sequence ()
+  "The setter still refuses a value that no rows can live in."
+  (list-mode-test--with-table nil
+    (should-error (list-mode-set-rows 42) :type 'user-error)
+    (should-error (list-mode-set-rows "abc") :type 'user-error)))
+
+(ert-deftest list-mode-incomplete-row-keeps-the-printed-table ()
+  "A row that answers no state method fails by type, and the table stays."
+  (list-mode-test--with-table (list (list-mode-test-probe-row "a" "alpha"))
+    (let ((error (should-error
+                  (list-mode-set-rows
+                   (list (make-list-mode-test-bare-row
+                          :key "b" :label "beta"))))))
+      (should (string-match-p "list-mode-test-bare-row" (cadr error)))
+      (should (string-match-p "list-row-expanded" (cadr error))))
+    (should (equal '("a") (mapcar #'list-row-key list-mode-rows)))
+    (should (equal '("a") (list-mode-test--visible-keys)))
+    (list-mode-reprint)
+    (should (equal '("a") (list-mode-test--visible-keys)))))
+
+(ert-deftest list-mode-foreign-row-settles-a-fetch ()
+  "A child fetch settles through the state generics of a foreign row."
+  (let ((row (list-mode-test-probe-row "s" "slow")))
+    (setf (list-row-expandable row) t)
+    (setf (list-row-child-rows row) :pending)
+    (list-mode-test--with-table (list row)
+      (list-mode-toggle-row)
+      (should (equal 2 (count-lines (point-min) (point-max))))
+      (list-mode-set-children row
+                              (list (list-mode-test-probe-row "s1" "one")))
+      (should (equal '("s" "s1") (list-mode-test--visible-keys)))
+      (should (list-row-expanded row))
+      (list-mode-forget-children row)
+      (should-not (list-row-child-rows row))
+      (list-mode-reprint)
+      (should (equal '("s") (list-mode-test--visible-keys))))))
+
+(ert-deftest list-mode-foreign-row-sorts ()
+  "The text sorter reads the cells of a foreign row."
+  (list-mode-test--with-table (list (list-mode-test-probe-row "b" "beta")
+                                    (list-mode-test-probe-row "a" "alpha"))
+    (list-mode-set-sort "Name")
+    (should (equal '("a" "b") (list-mode-test--visible-keys)))))
+
+(ert-deftest list-mode-foreign-row-keeps-point-and-expansion ()
+  "A refresh of fresh foreign rows keeps point and the open level."
+  (list-mode-test--with-table
+      (list (list-mode-test-probe-row
+             "a" "alpha" (list-mode-test-probe-row "a1" "child")))
+    (list-mode-test--goto-row "a")
+    (list-mode-toggle-row)
+    (should (equal '("a" "a1") (list-mode-test--visible-keys)))
+    (list-mode-test--goto-row "a1")
+    (let ((fresh (list-mode-test-probe-row
+                  "a" "alpha" (list-mode-test-probe-row "a1" "child"))))
+      (list-mode-set-rows (list fresh))
+      (should (list-row-expanded fresh))
+      (should (equal '("a" "a1") (list-mode-test--visible-keys)))
+      (should (equal "a1" (list-mode-key-at-point))))))
+
+(ert-deftest list-mode-foreign-row-collapses ()
+  "The expansion commands reach the state generics of a foreign row."
+  (let ((row (list-mode-test-probe-row
+              "a" "alpha" (list-mode-test-probe-row "a1" "child"))))
+    (list-mode-test--with-table (list row)
+      (list-mode-toggle-row)
+      (should (list-row-expanded row))
+      (list-mode-toggle-row)
+      (should-not (list-row-expanded row))
+      (should (equal '("a") (list-mode-test--visible-keys))))))
 
 ;;; Columns
 

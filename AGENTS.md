@@ -46,7 +46,7 @@ supplies `melpaBuild`, the ERT run, the lint gate and the dev shell.  No
 
 `mode data -> list-mode-rows -> visible walk -> tabulated-list-entries -> buffer`
 
-A derived mode builds `list-row` structs and hands them to
+A derived mode builds its rows and hands them to
 `list-mode-set-rows`.  `list-mode--walk` sorts each sibling list, loads
 the child rows of an expanded row, and returns one
 `(ROW DEPTH PARENT PATH CELLS)` list per printed line.  The renderer turns
@@ -54,14 +54,25 @@ that snapshot into `tabulated-list-entries`, fits the columns, and prints.
 
 ### Rows
 
-`list-row` holds `key`, `expandable`, `expanded`, `child-rows` and
-`cell-faces`; a derived struct adds its own slots.  A generic function
-owns each behavior: `list-row-cells`, `list-row-children`,
-`list-row-expandable-p`, `list-row-visit` and `list-row-stale-p`.
+A row is any object that answers the row generics.  `list-row`, the
+base struct, holds `key`, `expandable`, `expanded`, `child-rows` and
+`cell-faces`, and a struct that includes it adds its own slots; that
+is the shortest way into a table.  A generic function owns each
+behavior: `list-row-cells`, `list-row-children`,
+`list-row-expandable-p`, `list-row-visit` and `list-row-stale-p`.  The
+state that the table keeps on a row is a generic too: `list-row-key`,
+`list-row-expanded`, `list-row-expandable`, `list-row-child-rows` and
+`list-row-cell-faces`, of which the middle three carry a
+`(setf ...)` method.  The base answers every behavior for any object,
+and the faces and the staleness test answer nil by default, so a mode
+that already has records of its own defines the four state methods and
+`list-row-cells` on them and hands them over as they are.
+The struct accessors are private, `list-row--key` and its family, so
+no call site reads a slot that a foreign row could not answer.
 Expansion state lives on the row object, and `list-mode-set-rows`
 carries it over by key.  A column declares a face through its `:face`,
-a row overrides it through `cell-faces`, and the base paints both
-during the render.
+a row overrides it through `list-row-cell-faces`, and the base paints
+both during the render.
 
 ### Snapshot
 
@@ -156,6 +167,21 @@ that `map-elt` refuses on a dead object.
   The key path keys on it.  A repeated key prints each line with its own
   row from the print queue and warns, but point keeping and the key path
   still name the first row.
+- A row is a protocol, not a struct.  `list-mode-set-rows`,
+  `list-mode-set-children` and `list-mode-forget-children` test no row
+  type: an object that answers no row generic fails in that generic,
+  which names its type.  `list-mode-set-rows` takes a list or a vector
+  and puts the previous rows back when the print of the new ones fails,
+  so a bad answer keeps the lines that the table already showed.
+- The table state of a row is a generic too.  `list-row-key`,
+  `list-row-expanded`, `list-row-expandable`, `list-row-child-rows`
+  and `list-row-cell-faces` are the public names, and the struct
+  accessors keep the `list-row--` prefix, so no call site reads a slot
+  that a row type of a mode's own could not answer.
+  `list-row-cell-faces` stays read-only, because the base reads a face
+  declaration and never writes one, and it answers nil, so a row type
+  that paints nothing pays no method; a test that changes the faces of
+  a struct reaches the slot.
 - The line properties cover the newline, not `1- (point)`.  A refresh
   restores point with `move-to-column`, which clamps to the end of a
   shortened line, and a command there must still find the row.

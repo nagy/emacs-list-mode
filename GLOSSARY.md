@@ -6,12 +6,12 @@ A derived mode supplies a list of rows, and the mode renders the table from them
 ## Language
 
 **Row**:
-One object of a table, a `list-row` struct or a struct that includes it.
-A row owns its cells, its child rows and its visit action through a generic function.
+One object of a table, any value that answers the row generics, which a `list-row` struct or a struct that includes it does out of the box.
+A row owns its cells, its child rows, its visit action and its table state through a generic function.
 _Avoid_: Entry, item, record
 
 **Key**:
-The `key` slot of a row, an `equal`-comparable value that identifies the printed line.
+The identity of a row, an `equal`-comparable value that the row answers through `list-row-key`.
 The tabulated list ID is the key and never the row object, so a refresh that builds new rows keeps point.
 _Avoid_: ID, identity, name
 
