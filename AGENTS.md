@@ -170,9 +170,11 @@ that `map-elt` refuses on a dead object.
 - A row is a protocol, not a struct.  `list-mode-set-rows`,
   `list-mode-set-children` and `list-mode-forget-children` test no row
   type: an object that answers no row generic fails in that generic,
-  which names its type.  `list-mode-set-rows` takes a list or a vector
-  and puts the previous rows back when the print of the new ones fails,
-  so a bad answer keeps the lines that the table already showed.
+  which names its type.  `list-mode-set-rows` takes any sequence of
+  rows, converts it through `seq-do` because `seq-into` refuses a
+  sequence of its own, refuses a string, and puts the previous rows
+  back when the print of the new ones fails, so a bad answer keeps the
+  lines that the table already showed.
 - The table state of a row is a generic too.  `list-row-key`,
   `list-row-expanded`, `list-row-expandable`, `list-row-child-rows`
   and `list-row-cell-faces` are the public names, and the struct

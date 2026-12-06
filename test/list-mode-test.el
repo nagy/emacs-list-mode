@@ -1064,6 +1064,54 @@ Such a row is what a mode gets when it forgets the state generics."
     (should-error (list-mode-set-rows 42) :type 'user-error)
     (should-error (list-mode-set-rows "abc") :type 'user-error)))
 
+;;; Foreign sequences
+
+(cl-defstruct (list-mode-test-sequence
+               (:constructor list-mode-test-sequence-create))
+  "Sequence of rows of a mode's own.
+ROWS holds the row objects, and the type answers the seq generics
+that a table needs, so the setter converts it without help."
+  rows)
+
+(cl-defmethod seqp ((sequence list-mode-test-sequence))
+  "Return non-nil, because SEQUENCE answers the other seq generics."
+  t)
+
+(cl-defmethod seq-elt ((sequence list-mode-test-sequence) n)
+  "Return the row of SEQUENCE at N."
+  (nth n (list-mode-test-sequence-rows sequence)))
+
+(cl-defmethod seq-length ((sequence list-mode-test-sequence))
+  "Return the number of rows of SEQUENCE."
+  (length (list-mode-test-sequence-rows sequence)))
+
+(cl-defmethod seq-do (function (sequence list-mode-test-sequence))
+  "Apply FUNCTION to each row of SEQUENCE and return SEQUENCE."
+  (mapc function (list-mode-test-sequence-rows sequence))
+  sequence)
+
+(ert-deftest list-mode-set-rows-takes-a-foreign-sequence ()
+  "A sequence type of a mode's own prints as a table."
+  (let ((sequence (list-mode-test-sequence-create
+                   :rows (list (list-mode-test-probe-row "a" "alpha")
+                               (list-mode-test-probe-row "b" "beta")))))
+    (list-mode-test--with-table sequence
+      (should (equal '("a" "b") (list-mode-test--visible-keys)))
+      (should (equal 2 (count-lines (point-min) (point-max))))
+      (should (equal '("a" "b") (mapcar #'list-row-key list-mode-rows))))))
+
+(ert-deftest list-mode-set-rows-keeps-an-equal-sequence ()
+  "An equal sequence reprints nothing, so point and the rows survive."
+  (let ((row (list-mode-test-probe-row "a" "alpha")))
+    (list-mode-test--with-table
+        (list-mode-test-sequence-create :rows (list row))
+      (goto-char (point-min))
+      (let ((same (list-mode-test-sequence-create
+                   :rows (list (list-mode-test-probe-row "a" "alpha")))))
+        (should (equal (list-mode-test-sequence-rows same) list-mode-rows))
+        (list-mode-set-rows same)
+        (should (eq row (list-mode-row-at-point)))))))
+
 (ert-deftest list-mode-incomplete-row-keeps-the-printed-table ()
   "A row that answers no state method fails by type, and the table stays."
   (list-mode-test--with-table (list (list-mode-test-probe-row "a" "alpha"))

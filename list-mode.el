@@ -119,11 +119,14 @@
 ;;   top, so the base never reads a slot that a row of a mode's own
 ;;   could not answer.  `list-row-cell-faces' stays read-only,
 ;;   because the base only reads a face declaration.
-;; - `list-mode-set-rows' takes a list or a vector and tests no row
-;;   type.  A value that answers no row generic fails in that generic
-;;   with the name of its type, which is a better message than a type
-;;   test, and the setter puts the previous rows back, so a refresh of
-;;   a broken table keeps the lines that it printed.
+;; - `list-mode-set-rows' takes any sequence of rows and tests no row
+;;   type.  It converts through `seq-do', because `seq-into' appends to
+;;   a list and so refuses a sequence of its own, and it refuses a
+;;   string, which answers `seqp' and is never a table.  A value that
+;;   answers no row generic fails in that generic with the name of its
+;;   type, which is a better message than a type test, and the setter
+;;   puts the previous rows back, so a refresh of a broken table keeps
+;;   the lines that it printed.
 ;; - The tabulated list ID is `list-row-key' and never the row object.
 ;;   `tabulated-list-print' restores point by comparing the ID with
 ;;   `equal', and a row whose child rows loaded no longer compares
@@ -205,6 +208,7 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'seq)
 (require 'tabulated-list)
 
 (defgroup list nil
@@ -1296,9 +1300,21 @@ prints its first table."
 
 ;;; Printing
 
+(defun list-mode--rows-as-list (rows)
+  "Return the row objects of ROWS, a sequence, as a list.
+The walk runs through `seq-do', which a new sequence type implements,
+and not through `seq-into', whose list path appends to a list: that
+accepts a vector and refuses a sequence of its own."
+  (if (listp rows)
+      rows
+    (let ((result nil))
+      (seq-do (lambda (row) (push row result)) rows)
+      (nreverse result))))
+
 (defun list-mode-set-rows (rows)
   "Install ROWS as the top-level rows of the current table.
-ROWS is a list or a vector of row objects, and a key must stay
+ROWS is a sequence of row objects, such as a list, a vector or an
+object of a mode's own that answers `seqp', and a key must stay
 unique in one table.  A list that `equal' compares to the installed
 rows reprints nothing, so an automatic refresh that found no change
 keeps point, the window start and every open row.  Any other list
@@ -1309,9 +1325,9 @@ row generic fails the print, and the table keeps what it printed
 before."
   (unless (derived-mode-p 'list-mode)
     (user-error "The current buffer is not a list-mode buffer"))
-  (unless (or (listp rows) (vectorp rows))
-    (user-error "ROWS must be a list or a vector"))
-  (let ((rows (if (listp rows) rows (append rows nil)))
+  (unless (and (seqp rows) (not (stringp rows)))
+    (user-error "ROWS must be a sequence of row objects"))
+  (let ((rows (list-mode--rows-as-list rows))
         (previous list-mode-rows))
     (unless (equal rows previous)
       (list-mode--record-expansion previous nil)

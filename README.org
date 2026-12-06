@@ -304,7 +304,8 @@ The numeric prefix of ~list-mode-sort~ names the column from 0.
 A mode sets ~list-mode-refresh-function~ to a function that reads new rows and calls ~list-mode-set-rows~.
 ~revert-buffer~ reaches it, so ~g~ and ~auto-revert-mode~ work.
 
-~list-mode-set-rows~ takes a list or a vector of rows.
+~list-mode-set-rows~ takes a sequence of rows, such as a list, a vector or an object of a mode's own that answers ~seqp~.
+It converts the sequence to a list, and it refuses a string, which answers ~seqp~ and is never a table.
 It prints nothing when the new list compares ~equal~ to the installed one, so point, the window start and every open row survive a refresh that found no change.
 Any other list keeps the expansion state of a row that shares its key path, at any depth and even below a collapsed ancestor, and drops the cached child rows, because the new row may print different children.
 A row that answers no row generic fails the print, and the setter puts the previous rows back, so a broken refresh leaves the lines on screen.
