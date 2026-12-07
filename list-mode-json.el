@@ -488,6 +488,15 @@ printing; only the wait differs."
             (list-json--settle process generation buffer output errors table)
             (incf list-json--generation)))))))
 
+(defun list-json--drain (process)
+  "Read the output that PROCESS still holds.
+`process-live-p' answers nil as soon as Emacs has the exit status,
+and a garbage collection between the spawn and the wait is enough
+for Emacs to have it before it reads the pipe; the answer then sits
+in the buffer while the run settles.  See \"(elisp) Accepting
+Output\" for the race."
+  (while (and process (accept-process-output process 0.05))))
+
 (defun list-json--settle (process generation buffer output errors table)
   "Print the answer of PROCESS unless a later run superseded it.
 GENERATION names the run, BUFFER is the table, OUTPUT and ERRORS
@@ -497,16 +506,24 @@ nothing."
   (when (and (buffer-live-p output) (buffer-live-p errors))
     (unwind-protect
         (when (buffer-live-p buffer)
-          (with-current-buffer buffer
-            (when (= generation list-json--generation)
-              (let ((status (process-exit-status process))
-                    (text (with-current-buffer output (buffer-string)))
-                    (diagnostics (with-current-buffer errors (buffer-string))))
-                (setq list-json--process nil)
-                (list-json--stop-timer)
-                (if (and (integerp status) (zerop status))
-                    (list-json--install table text)
-                  (list-json--fail table status diagnostics))))))
+          ;; The answer must arrive before the buffers are read, and
+          ;; it must arrive before they are killed below: a process
+          ;; that lost its buffer signals when its output lands.  The
+          ;; standard error of a child is a process of its own, so it
+          ;; drains on its own as well.
+          (list-json--drain process)
+          (list-json--drain (get-buffer-process errors))
+          (when (and (buffer-live-p output) (buffer-live-p errors))
+            (with-current-buffer buffer
+              (when (= generation list-json--generation)
+                (let ((status (process-exit-status process))
+                      (text (with-current-buffer output (buffer-string)))
+                      (diagnostics (with-current-buffer errors (buffer-string))))
+                  (setq list-json--process nil)
+                  (list-json--stop-timer)
+                  (if (and (integerp status) (zerop status))
+                      (list-json--install table text)
+                    (list-json--fail table status diagnostics)))))))
       (when (buffer-live-p output) (kill-buffer output))
       (when (buffer-live-p errors) (kill-buffer errors)))))
 
@@ -535,16 +552,32 @@ to the caller, which waits for the answer itself."
                :coding 'utf-8-unix
                :connection-type 'pipe
                :noquery t
-               :sentinel (lambda (process _event)
-                           (when (memq (process-status process) '(exit signal))
-                             (list-json--settle process generation buffer
-                                                output errors table)))))
+               ;; The synchronous caller settles the run itself and
+               ;; drains both pipes first; a sentinel would settle it
+               ;; at the exit status, before the answer arrived.  It
+               ;; still needs a sentinel of its own, or the default
+               ;; one writes the exit of the child into the buffer
+               ;; and the parse sees trailing content.
+               :sentinel (if wait
+                             #'ignore
+                           (lambda (process _event)
+                             (when (memq (process-status process)
+                                         '(exit signal))
+                               (list-json--settle process generation buffer
+                                                  output errors table))))))
       (error
        (kill-buffer output)
        (kill-buffer errors)
        (list-json--fail table nil (error-message-string error))))
     (when process
       (setq list-json--process process)
+      ;; The standard error of a child is a process of its own, and
+      ;; its default sentinel writes into the errors buffer: that
+      ;; message would pass for a diagnostic line, and it signals
+      ;; once the buffer is gone.
+      (let ((stderr (get-buffer-process errors)))
+        (when stderr
+          (set-process-sentinel stderr #'ignore)))
       (when (and (not wait) timeout (> timeout 0))
         (setq list-json--timer
               (run-at-time

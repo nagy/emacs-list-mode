@@ -78,6 +78,22 @@ PROPERTIES overrides the defaults, which run synchronously."
      (list-json-init)
      ,@body))
 
+(defmacro list-json-test--with-collection-on-spawn (&rest body)
+  "Run BODY with a garbage collection after every spawn.
+Emacs learns the exit status of a child before it reads the pipe, so
+a collection between the spawn and the wait is enough to settle a run
+while the answer still sits in the pipe."
+  (declare (indent 0) (debug t))
+  `(cl-letf* ((real (symbol-function 'make-process))
+              ((symbol-function 'make-process)
+               (lambda (&rest arguments)
+                 (let ((process (apply real arguments)))
+                   (dotimes (_ 20)
+                     (when (process-live-p process)
+                       (garbage-collect)))
+                   process))))
+     ,@body))
+
 (defun list-json-test--wait ()
   "Wait for the asynchronous run of the current table to settle."
   (let ((limit (+ (float-time) 10)))
@@ -178,6 +194,28 @@ PROPERTIES overrides the defaults, which run synchronously."
     (should (eq list-json--state 'ok))
     (should (null list-json--error))
     (should list-json--last-run)))
+
+(ert-deftest list-json-refresh-prints-an-answer-buffered-before-the-exit-status ()
+  "A synchronous run reads the pipe even after the process has exited.
+Emacs learns the exit status before it has drained the pipe -- a
+single garbage collection is enough -- and then `process-live-p'
+answers nil while the answer is still buffered."
+  (list-json-test--with-table (list-json-test--table)
+    (list-json-test--with-collection-on-spawn
+      (list-json-refresh))
+    (should (equal '("aaaaaaaa-bbbb" "cccccccc-dddd")
+                   (list-mode-test--visible-keys)))))
+
+(ert-deftest list-json-refresh-prints-a-diagnostic-buffered-before-the-exit-status ()
+  "A failed synchronous run reads the diagnostic pipe after the exit.
+The standard error of a child is a process of its own, so the answer
+of the command and its diagnostic arrive on two pipes."
+  (list-json-test--with-table
+      (list-json-test--table :args (list "-c" "printf 'boom' >&2; exit 7"))
+    (list-json-test--with-collection-on-spawn
+      (list-json-refresh))
+    (should (eq list-json--state 'failed))
+    (should (string-match-p "boom" list-json--error))))
 
 (ert-deftest list-json-refresh-runs-the-command-asynchronously ()
   "An asynchronous declaration prints the rows when the process exits."

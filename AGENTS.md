@@ -319,8 +319,17 @@ that `map-elt` refuses on a dead object.
   absent falls back to its index with one warning per table, because a
   reordered answer moves point; never fall back silently.
 - A synchronous run and an asynchronous run share one process path.  The
-  synchronous waiter settles the run itself and then bumps the
-  generation, so a sentinel that arrives late drops its answer.
+  synchronous waiter settles the run itself, with a sentinel that does
+  nothing, and then bumps the generation, so a sentinel that arrives late
+  drops its answer.  The settle drains both pipes before it reads or
+  kills a buffer, because Emacs reports the exit of a child before it has
+  read the pipe, a garbage collection between the spawn and the wait is
+  enough to lose the answer, and the standard error of a child is a
+  process of its own; see "(elisp) Accepting Output" for the race.  A
+  child writes nothing into a buffer that outlived it either: a sentinel
+  and a filter both signal on a killed buffer, which ends a batch run, so
+  give the standard error of a child a sentinel of its own and never let
+  a live pipe outlive the buffer it fills.
 - A failed run reports the exit status and the first diagnostic line and
   keeps the printed rows.  A table that lost its command output must
   still show the last answer that it had.
