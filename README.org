@@ -88,8 +88,8 @@ A repeated key still prints each line with its own row, and the table warns abou
 The first cell must be a string, because the base puts the indentation of the depth in front of it.
 A cell after the first takes any value that ~tabulated-list-print-entry~ accepts, such as a string, a cons of a label and properties, or an image.
 
-A face is declared, never painted: the column carries a ~:face~, and a row that needs another face for one cell answers ~list-row-cell-faces~ with the column name and its face.
-The base paints the cell text, so a mode declares nothing twice and calls ~propertize~ nowhere.
+A face is declared, never painted: the column carries a ~:face~, a row that needs another face for a whole cell answers ~list-row-cell-faces~ with the column name and its face, and a run inside one cell names its face through ~list-cell~.
+A run face wins over the row face, which wins over the column face, and the last two paint only the runs that name none.
 
 #+begin_src emacs-lisp
 (setq-local list-mode-columns
@@ -98,10 +98,13 @@ The base paints the cell text, so a mode declares nothing twice and calls ~prope
 
 ;; a row that overrides the face of one cell
 (setf (list-row-cell-faces row) '(("Title" . font-lock-warning-face)))
+
+;; one cell with a faced run for the hidden child count
+(list-cell "login" nil " (3)" 'shadow)
 #+end_src
 
 The base paints a string cell and a cons of text and button properties, and it leaves the indentation of the first cell plain.
-A row answers plain text for ~list-row-cells~ all the same, because the fitting and the text sorter read that text.
+The fitting and the text sorter read the text of a cell alone, so a text property changes neither a width nor an order.
 A declaration that names no column or no face warns once per table, so a typo never leaves the table silently plain.
 
 * Columns

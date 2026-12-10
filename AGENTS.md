@@ -71,8 +71,9 @@ The struct accessors are private, `list-row--key` and its family, so
 no call site reads a slot that a foreign row could not answer.
 Expansion state lives on the row object, and `list-mode-set-rows`
 carries it over by key.  A column declares a face through its `:face`,
-a row overrides it through `list-row-cell-faces`, and the base paints
-both during the render.
+a row overrides it through `list-row-cell-faces`, and `list-cell`
+names the face of one run inside a cell.  The base paints them during
+the render, and a run keeps the face it names.
 
 ### Snapshot
 
@@ -202,11 +203,14 @@ that `map-elt` refuses on a dead object.
 - The first cell of a row must be a string.  The base prepends the
   indentation to it, and a cons or image cell cannot hold text in front.
 - A face is declared, never painted.  A column carries a `:face` for
-  every row of that column, and `list-row-cell-faces` overrides it for
-  one row under the name of the column.  A row never propertizes its
-  cells: `list-row-cells` answers the plain text that the fit and the
-  `t` sorter read, and the base paints the copy that it prints, on the
+  every row of that column, `list-row-cell-faces` overrides it for one
+  row under the name of the column, and `list-cell` names the face of
+  one run of a cell.  The base paints the copy that it prints, on the
   cell text alone, so the indentation of a deep row keeps no face.
+  A run face wins over the row face, which wins over the column face,
+  and the last two paint only the runs that name none.  The fit and
+  the `t` sorter read the text alone, so a property changes neither a
+  width nor an order.
 - `list-mode--check-faces` reports a declaration that names no column
   or no face, and `list-mode--face-warnings` keeps it to one warning
   per table.  A face spec that is a list passes, because no predicate

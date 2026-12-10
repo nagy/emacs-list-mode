@@ -160,6 +160,61 @@
       (should (eq 'font-lock-warning-face
                   (get-text-property (1- (point)) 'face))))))
 
+(ert-deftest list-cell-keeps-the-face-of-a-run ()
+  "A cell run names its own face, and a nil face stays plain."
+  (let ((cell (list-cell "al" 'bold "pha" nil " (3)" 'shadow)))
+    (should (equal "alpha (3)" (substring-no-properties cell)))
+    (should (eq 'bold (get-text-property 0 'face cell)))
+    (should-not (get-text-property 2 'face cell))
+    (should (eq 'shadow (get-text-property 6 'face cell))))
+  (should-error (list-cell "a") :type 'error))
+
+(ert-deftest list-mode-a-run-face-beats-the-column-face ()
+  "A run keeps its face, and the column face paints the runs without one."
+  (let ((row (list-mode-test-row
+              "a" (list-cell "al" 'bold "pha" nil) :size 3)))
+    (with-temp-buffer
+      (list-mode-test-mode)
+      (setq-local list-mode-columns
+                  [("Name" 12 t :face font-lock-variable-name-face)
+                   ("Size" 6 t)])
+      (list-mode-init)
+      (list-mode-set-rows (list row))
+      (goto-char (point-min))
+      (search-forward "al")
+      (should (eq 'bold (get-text-property (1- (point)) 'face)))
+      (search-forward "pha")
+      (should (eq 'font-lock-variable-name-face
+                  (get-text-property (1- (point)) 'face))))))
+
+(ert-deftest list-mode-a-run-face-beats-the-row-face ()
+  "A run keeps its face, and the row face paints the runs without one."
+  (let ((row (list-mode-test-row
+              "a" (list-cell "al" 'bold "pha" nil) :size 3)))
+    (list-mode-test-set-cell-faces row '(("Name" . font-lock-warning-face)))
+    (list-mode-test--with-table (list row)
+      (goto-char (point-min))
+      (search-forward "al")
+      (should (eq 'bold (get-text-property (1- (point)) 'face)))
+      (search-forward "pha")
+      (should (eq 'font-lock-warning-face
+                  (get-text-property (1- (point)) 'face))))))
+
+(ert-deftest list-mode-keeps-a-run-face-below-the-indentation ()
+  "The indentation of a deep row stays plain while the run keeps its face."
+  (let* ((child (list-mode-test-row "b" (list-cell "ki" 'bold "d" nil)))
+         (parent (list-mode-test-row "a" "root" :kids (list child))))
+    (setf (list-row-expanded parent) t)
+    (list-mode-test--with-table (list parent)
+      (list-mode-test--goto-row "b")
+      (search-forward "ki")
+      (should (eq 'bold (get-text-property (1- (point)) 'face)))
+      (let ((indent-end (+ (line-beginning-position) list-mode-indent)))
+        (goto-char (line-beginning-position))
+        (should-not (get-text-property (point) 'face))
+        (goto-char (1- indent-end))
+        (should-not (get-text-property (point) 'face))))))
+
 (ert-deftest list-mode-paints-a-declared-face-on-a-button-cell ()
   "A declared face reaches a cons cell without dropping its button."
   (let ((row (list-mode-test-row "a" "alpha"

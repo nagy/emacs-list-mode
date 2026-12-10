@@ -148,12 +148,15 @@
 ;;   front of it.
 ;; - A row declares the face of a cell in `list-row-cell-faces', or
 ;;   the column declares it in its `:face', and the base paints the
-;;   copy that it prints.  A row therefore never propertizes a cell:
-;;   `list-row-cells' answers the plain text that the fit measures and
-;;   the `t' sorter compares, and the paint lands on the cell text
-;;   alone, so the indentation of a deep row keeps no face of its
-;;   own.  A declaration that paints nothing is a typo, so the render
-;;   reports it once instead of leaving the table silently plain.
+;;   copy that it prints.  A row that needs a face on one run of a
+;;   cell builds it with `list-cell'; the run keeps its face, and the
+;;   column and row faces paint only the runs that name none.  The
+;;   fit and the `t' sorter read the text alone, so a property never
+;;   changes a width or an order.  The indentation joins the first
+;;   cell after the paint, so it stays plain and a deep row keeps no
+;;   face of its own.  A declaration that paints nothing is a typo, so
+;;   the render reports it once instead of leaving the table silently
+;;   plain.
 ;; - `list-mode--visible' holds one (ROW DEPTH PARENT PATH CELLS) list
 ;;   per printed line.  The row index, the object set and the print
 ;;   queue derive from it, so a command at point and an asynchronous
@@ -359,13 +362,17 @@ LABEL is the text of its first cell."
 COLUMNS is the column vector of the table, so a row type that serves
 several tables reads it.  The first cell must be a string, because
 the base puts the indentation of the depth in front of it.  A row
-that wants a cell painted declares the face in
+that wants a whole cell painted declares the face in
 `list-row-cell-faces', under the name of its column, and answers
-plain text here, because the base measures and sorts the text that
-a cell prints.  A cell after the first may be any value that
-`tabulated-list-print-entry' accepts, such as a string, a cons of a
-label and properties, or an image.  The base pads a short answer
-with empty cells and drops the cells past the last column.")
+plain text here.  A row that needs a face on one run of a cell
+builds the cell with `list-cell': the run keeps its face, and the
+column face and the row face paint only the runs that name none.
+The base measures and sorts the text that a cell prints, so a text
+property changes neither a width nor an order.  A cell after the
+first may be any value that `tabulated-list-print-entry' accepts,
+such as a string, a cons of a label and properties, or an image.
+The base pads a short answer with empty cells and drops the cells
+past the last column.")
 
 (cl-defgeneric list-row-children (row)
   "Return the child rows of ROW.
@@ -580,13 +587,45 @@ The budget is the body width of the window less the table padding."
 
 ;;; Cells
 
+(defun list-cell (&rest parts)
+  "Return the table cell that PARTS describe.
+PARTS alternates a text and the face of that run: text, face, text,
+face.  A nil face leaves the run plain, for the `:face' of its column
+or the face of `list-row-cell-faces' to paint.  The answer is one
+string whose runs keep the face that each of them names, and the
+fitting and the text sorter read that text alone."
+  (declare (pure t) (side-effect-free t))
+  (unless (zerop (% (length parts) 2))
+    (error "A cell run needs a face: %S" (last parts)))
+  (let (runs)
+    (while parts
+      (let ((text (format "%s" (pop parts)))
+            (face (pop parts)))
+        (push (if face (propertize text 'face face) text) runs)))
+    (apply #'concat (nreverse runs))))
+
+(defun list-mode--paint-unfaced (text face)
+  "Return TEXT with FACE on every stretch that carries no face.
+A run that `list-cell' built names its own face, and the column or
+the row face is the fallback for the runs that name none."
+  (let ((painted (copy-sequence text))
+        (position 0)
+        (end (length text)))
+    (while (< position end)
+      (let ((next (next-single-property-change position 'face painted end)))
+        (unless (get-text-property position 'face painted)
+          (add-text-properties position next (list 'face face) painted))
+        (setq position next)))
+    painted))
+
 (defun list-mode--paint-cell (cells index face)
   "Return CELLS with the cell at INDEX painted in FACE.
-A string cell takes the face as the text property of its whole
-text.  A cons of text and button properties takes the face as the
-direct `face' property of the button, which wins over the face that
-its category inherits, unless the cons already carries a `face' of
-its own.  A cell of any other sort keeps the properties that it
+A string cell takes the face on every stretch of its text that
+carries no face of its own, so a run that `list-cell' built keeps
+its face.  A cons of text and button properties takes the face as
+the direct `face' property of the button, which wins over the face
+that its category inherits, unless the cons already carries a `face'
+of its own.  A cell of any other sort keeps the properties that it
 carries, and an absent INDEX or FACE paints nothing."
   (when (and (integerp index)
              face
@@ -595,7 +634,7 @@ carries, and an absent INDEX or FACE paints nothing."
     (let ((cell (aref cells index)))
       (cond
        ((stringp cell)
-        (aset cells index (propertize cell 'face face)))
+        (aset cells index (list-mode--paint-unfaced cell face)))
        ((and (consp cell) (stringp (car cell)))
         (unless (plist-member (cdr cell) 'face)
           (aset cells index
@@ -604,20 +643,18 @@ carries, and an absent INDEX or FACE paints nothing."
 
 (defun list-mode--paint-cells (cells columns row-faces)
   "Return CELLS painted from COLUMNS and from ROW-FACES.
-A column of COLUMNS that carries a `:face' paints its whole cell in
-that face, and a pair of ROW-FACES, a column name to a face, wins
-over it for the row.  A name that no column of COLUMNS answers
-paints nothing here, because the render reports it once."
+A pair of ROW-FACES, a column name to a face, wins over the `:face'
+of that column, and the winning face paints only the runs of a cell
+that name none.  A name that no column of COLUMNS answers paints
+nothing here, because the render reports it once."
   (dotimes (index (length cells))
     (when (< index (length columns))
-      (list-mode--paint-cell
-       cells index
-       (plist-get (nthcdr 3 (aref columns index)) :face))))
-  (dolist (pair row-faces)
-    (when (stringp (car pair))
-      (list-mode--paint-cell cells
-                             (list-mode--column-index (car pair) columns)
-                             (cdr pair))))
+      (let* ((column (aref columns index))
+             (row-face (cdr (assoc (car column) row-faces))))
+        (list-mode--paint-cell
+         cells index
+         (or row-face
+             (plist-get (nthcdr 3 column) :face))))))
   cells)
 
 ;;; Face declarations
