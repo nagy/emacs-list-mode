@@ -94,11 +94,21 @@
 ;; a width delta per column, so a flexible column stays flexible.
 ;;
 ;; Expansion reaches every row.  `TAB' toggles the row at point, `RET'
-;; visits it, `S' sorts by the column at point, and the header sorts
-;; by a click.  Each printed line carries the row object as a text
-;; property, so a command reaches the object without a lookup table,
-;; and the parent row and the key path ride along for a bookmark
-;; record or an export.
+;; visits it, `o' visits it in another window, `S' sorts by the
+;; column at point, and the header sorts by a click.  Each printed
+;; line carries the row object as a text property, so a command
+;; reaches the object without a lookup table, and the parent row and
+;; the key path ride along for a bookmark record or an export.
+;;
+;; The other-window visit binds `display-buffer-overriding-action'
+;; and never reaches into the visit action: the action owns what the
+;; row opens, so only a buffer that it shows through `display-buffer'
+;; can go to another window, and an action that selects a frame or a
+;; window keeps the selection that it chose.  The value of that
+;; variable is one action, a cons of a function list and an alist,
+;; and never a list of actions: `display-buffer' reads its car as the
+;; whole function list, so a second action there becomes a function
+;; to call.
 ;;
 ;; A derived mode sets its columns and its fetchers, calls
 ;; `list-mode-init', and prints through `list-mode-set-rows'.  A mode
@@ -1254,6 +1264,7 @@ WINDOW hints the window whose width decides the columns."
   :parent tabulated-list-mode-map
   "TAB" #'list-mode-toggle-row
   "RET" #'list-mode-visit-row
+  "o" #'list-mode-visit-row-other-window
   "S" #'list-mode-sort
   "{" #'list-mode-narrow-column
   "}" #'list-mode-widen-column
@@ -1643,6 +1654,23 @@ signals a `user-error' instead."
     (list-mode--check-fresh row)
     (list-row-visit row)))
 
+(defun list-mode-visit-row-other-window ()
+  "Visit the row at point in another window.
+`list-row-visit' decides what the row opens, so the command cannot
+place the row itself: it binds `display-buffer-overriding-action'
+to an action that reuses a window which already shows the buffer,
+splits a window otherwise, and keeps the selected window out of
+both.  A visit action that shows a buffer through `display-buffer'
+therefore lands it beside the table, and one that selects a frame
+or a window has no buffer to place and selects it as
+`list-mode-visit-row' does.  The placeholder line and the stale row
+behave as they do there."
+  (interactive)
+  (let ((display-buffer-overriding-action
+         '((display-buffer-reuse-window display-buffer-pop-up-window)
+           (inhibit-same-window . t))))
+    (list-mode-visit-row)))
+
 (defun list-mode-mouse-toggle (event)
   "Expand or collapse the row under the mouse EVENT."
   (interactive "e" list-mode)
@@ -1952,6 +1980,11 @@ entry of the menu to the first."
       (when target
         (define-key menu [list-mode-refresh]
                     '(menu-item "Refresh Table" list-mode-revert))
+        (define-key menu [list-mode-visit-other-window]
+                    (list 'menu-item "Visit Row in Another Window"
+                          'list-mode-visit-row-other-window
+                          :enable (and target
+                                       (not (list-row-stale-p target)))))
         (define-key menu [list-mode-visit]
                     (list 'menu-item "Visit Row" 'list-mode-visit-row
                           :enable (and target

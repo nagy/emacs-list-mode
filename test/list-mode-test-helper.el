@@ -40,14 +40,16 @@
   "Row of the fixture table.
 NAME is the first cell, SIZE the second and NOTE the third.  KIDS
 holds the child rows that `list-row-children' answers, SLOW makes
-that answer :pending, and STALE makes the row answer that its data
-went away."
+that answer :pending, STALE makes the row answer that its data
+went away, and OPENER is a function of the row that the visit
+method calls after it records the key."
   name
   size
   note
   kids
   slow
-  stale)
+  stale
+  opener)
 
 (cl-defmethod list-row-cells ((row list-mode-test-row) _columns)
   "Return the cells of the fixture row ROW."
@@ -65,8 +67,10 @@ went away."
   "Keys that the fixture visit method recorded, newest first.")
 
 (cl-defmethod list-row-visit ((row list-mode-test-row))
-  "Record the key of ROW as visited."
-  (push (list-row-key row) list-mode-test-visited))
+  "Record the key of ROW as visited and run its opener."
+  (push (list-row-key row) list-mode-test-visited)
+  (when-let* ((opener (list-mode-test-row-opener row)))
+    (funcall opener row)))
 
 (cl-defmethod list-row-stale-p ((row list-mode-test-row))
   "Return non-nil when the fixture row ROW went stale."
@@ -82,8 +86,9 @@ went away."
 
 (defun list-mode-test-row (key name &rest properties)
   "Return a fixture row of KEY and NAME.
-PROPERTIES is a plist of :size, :note, :kids, :slow and :stale.  The
-row is expandable when it holds child rows or a slow fetch."
+PROPERTIES is a plist of :size, :note, :kids, :slow, :stale and
+:opener.  The row is expandable when it holds child rows or a slow
+fetch."
   (let* ((slow (plist-get properties :slow))
          (kids (plist-get properties :kids))
          (row (list-mode-test-row-create
@@ -93,7 +98,8 @@ row is expandable when it holds child rows or a slow fetch."
                :note (plist-get properties :note)
                :kids kids
                :slow slow
-               :stale (plist-get properties :stale))))
+               :stale (plist-get properties :stale)
+               :opener (plist-get properties :opener))))
     (setf (list-row-expandable row) (and (or kids slow) t))
     row))
 

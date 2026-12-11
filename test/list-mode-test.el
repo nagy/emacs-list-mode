@@ -782,6 +782,52 @@
       (goto-char (point-min))
       (should-error (list-mode-visit-row) :type 'user-error))))
 
+(ert-deftest list-mode-binds-the-other-window-visit-to-o ()
+  "The `o' key visits the row in another window."
+  (should (eq #'list-mode-visit-row-other-window
+              (lookup-key list-mode-map "o"))))
+
+(ert-deftest list-mode-visit-row-other-window-holds-a-display-action ()
+  "The visit in another window passes a display action to the row.
+The value of `display-buffer-overriding-action' is one action, so
+the function list and the alist stay in one cons."
+  (let* ((seen :untouched)
+         (list-mode-test-visited nil)
+         (row (list-mode-test-row "a" "alpha")))
+    (list-mode-test--with-table (list row)
+      (cl-letf (((symbol-function 'list-mode-visit-row)
+                 (lambda () (setq seen display-buffer-overriding-action))))
+        (list-mode-visit-row-other-window))
+      (should (equal '((display-buffer-reuse-window
+                        display-buffer-pop-up-window)
+                       (inhibit-same-window . t))
+                     seen)))))
+
+(ert-deftest list-mode-visit-row-other-window-avoids-the-table-window ()
+  "A visit that cannot split still lands its buffer in another window.
+The display action then falls back to a window that the visit may
+take, instead of reaching the selected window or signalling."
+  (let* ((start (selected-window))
+         (list-mode-test-visited nil)
+         (target (get-buffer-create " *list-mode-other-window*"))
+         (row (list-mode-test-row
+               "a" "alpha"
+               :opener (lambda (_row) (pop-to-buffer target)))))
+    (unwind-protect
+        (progn
+          (split-window)
+          (with-temp-buffer
+            (list-mode-test-mode)
+            (list-mode-set-rows (list row))
+            (goto-char (point-min))
+            (let ((split-window-preferred-function (lambda (_window) nil)))
+              (list-mode-visit-row-other-window))
+            (should-not (eq start (selected-window)))
+            (should (eq target (window-buffer (selected-window))))))
+      (select-window start)
+      (delete-other-windows)
+      (kill-buffer target))))
+
 ;;; Region
 
 (ert-deftest list-mode-region-rows-reads-every-covered-row ()
@@ -1305,13 +1351,15 @@ that a table needs, so the setter converts it without help."
       (should (equal '("a") list-mode-test-visited)))))
 
 (ert-deftest list-mode-context-menu-orders-its-entries ()
-  "The menu reads Toggle, Visit, Refresh and knows a leaf."
+  "The menu reads Toggle, Visit, Visit in Another Window, Refresh."
   (let ((leaf (list-mode-test-row "a" "alpha")))
     (list-mode-test--with-table (list leaf)
       (set-window-buffer (selected-window) (current-buffer))
       (let* ((event (list 'mouse-1 (list (selected-window) (point-min))))
              (menu (list-mode-context-menu (make-sparse-keymap) event)))
-        (should (equal '(list-mode-toggle list-mode-visit list-mode-refresh)
+        (should (equal '(list-mode-toggle list-mode-visit
+                                          list-mode-visit-other-window
+                                          list-mode-refresh)
                        (mapcar #'car (cdr menu))))
         (should-not (nth 4 (cdr (assq 'list-mode-toggle (cdr menu)))))))))
 

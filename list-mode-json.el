@@ -131,7 +131,7 @@ COLUMNS is a `list-mode-columns' vector whose columns carry `:path',
 SORT is a `list-mode-default-sort-key'.
 STALE is `always', a number of seconds, a function of the table, or
 nil.  The answer makes `auto-revert-mode' run the command again.
-VISIT is a function of a row that `RET' calls, or nil."
+VISIT is a function of a row that `RET' and `o' call, or nil."
   name
   program
   args

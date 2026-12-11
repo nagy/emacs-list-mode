@@ -48,6 +48,7 @@
 ;;
 ;;   TAB      expand or collapse the row at point
 ;;   RET      visit the row at point
+;;   o        visit the row at point in another window
 ;;   zo       expand the row at point
 ;;   zc       collapse the row at point
 ;;   za       expand or collapse the row at point
@@ -66,6 +67,9 @@
 ;; - TAB is C-i, the jump of the evil jump list, in the normal state.
 ;;   A list table expands a row instead, which is the whole point of
 ;;   the mode.
+;; - `o' opens a line below in the normal state, which a read-only
+;;   table cannot do, so the layer visits the row in another window
+;;   there.
 ;; - Turning the minor mode off needs no key removal: Emacs activates
 ;;   the map of `evil-define-minor-mode-key' only while the mode
 ;;   variable holds a value.
@@ -85,6 +89,7 @@
 
 (defvar list-mode-evil-keys
   '(([remap evil-ret] . list-mode-visit-row)
+    ([remap evil-open-below] . list-mode-visit-row-other-window)
     ([remap evil-change-whole-line] . list-mode-sort)
     ("TAB" . list-mode-toggle-row)
     ("zo" . list-mode-expand-row)

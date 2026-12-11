@@ -79,7 +79,7 @@ Five generic functions define what a row does.
 - ~list-row-cells~ returns the cells of the row as a vector, for the column vector that it receives.
 - ~list-row-children~ returns the child rows, or ~:pending~ after starting a fetch, or ~nil~ for a leaf.
 - ~list-row-expandable-p~ decides whether a toggle reaches the row.
-- ~list-row-visit~ opens what the row stands for, for the RET key.
+- ~list-row-visit~ opens what the row stands for, for the RET key and the ~o~ key.
 - ~list-row-stale-p~ says whether the data behind the row went away.
 
 A key must stay unique in one table, and it must stay the same across a refresh.
@@ -210,7 +210,7 @@ A column vector is self-evaluating, so a computed formatter or sorter needs a ba
 | ~columns~     | The ~list-mode-columns~ vector                                            |
 | ~sort~        | The ~list-mode-default-sort-key~                                          |
 | ~stale~       | ~always~, a number of seconds, a function of the table, or nil            |
-| ~visit~       | Function of a row that ~RET~ calls, or nil                                |
+| ~visit~       | Function of a row that ~RET~ and ~o~ call, or nil                         |
 
 A mode declares the same struct in its body and calls ~list-json-init~:
 
@@ -288,15 +288,20 @@ An answer that arrives after a ~TAB~ collapsed the row leaves the row closed.
 
 * Keys
 
-| Key                 | Command                    |
-|---------------------+----------------------------|
-| ~TAB~               | ~list-mode-toggle-row~     |
-| ~RET~               | ~list-mode-visit-row~      |
-| ~S~                 | ~list-mode-sort~           |
+| Key                 | Command                              |
+|---------------------+--------------------------------------|
+| ~TAB~               | ~list-mode-toggle-row~               |
+| ~RET~               | ~list-mode-visit-row~                |
+| ~o~                 | ~list-mode-visit-row-other-window~   |
+| ~S~                 | ~list-mode-sort~                     |
 | ~{~ and ~}~         | ~list-mode-narrow-column~ and ~list-mode-widen-column~ |
-| ~<mouse-2>~         | ~list-mode-mouse-visit~    |
-| ~<double-mouse-1>~  | ~list-mode-mouse-toggle~   |
-| ~g~                 | ~revert-buffer~            |
+| ~<mouse-2>~         | ~list-mode-mouse-visit~              |
+| ~<double-mouse-1>~  | ~list-mode-mouse-toggle~             |
+| ~g~                 | ~revert-buffer~                      |
+
+~o~ visits the row at point in another window.
+The row owns its visit action, so the command cannot place the row itself: it binds ~display-buffer-overriding-action~ to one action that reuses a window which already shows the buffer, splits one otherwise, and keeps the selected window out of both.
+An action that shows a buffer through ~display-buffer~ therefore lands it beside the table, and an action that selects a frame or a window has no buffer to place and selects it as ~RET~ does.
 
 A click on a column header sorts by that column, and a second click flips the direction.
 The numeric prefix of ~list-mode-sort~ names the column from 0.
@@ -326,7 +331,7 @@ A row that wraps a live object answers whether the object still exists, and a ro
 
 The table never refreshes itself.
 It reports the answer instead: ~list-mode-mark-stale-rows~ paints the printed line of a stale row in ~list-row-stale~, the base refuses to expand the row, and ~buffer-stale-function~ answers from the printed rows, so ~auto-revert-mode~ reverts the table when a printed row goes stale.
-~TAB~ and ~RET~ on a stale row signal a ~user-error~ that names ~g~.
+~TAB~, ~RET~ and ~o~ on a stale row signal a ~user-error~ that names ~g~.
 
 ~list-mode-mark-stale-rows~ paints the rows that a window displays, and the buffer-local ~pre-redisplay-functions~ hook calls it for every window that is about to show the table.
 A data change reports no window event, and a redisplay is the moment when the table can show it, so a table that nothing refreshes still says which of its rows went out of date.
@@ -388,7 +393,7 @@ The entry library loads the layer once evil loads, so both lines below are optio
 
 While ~list-mode-evil-auto-enable~ holds, which is the default, ~list-mode-evil-auto-setup~ loads the layer when evil loads and installs the bindings in every list table, including the tables that are already open.
 Set the option to ~nil~ before evil loads to keep the bindings off until a call to ~list-mode-evil-mode~.
-In the normal state it binds ~TAB~ to the toggle, ~RET~ to the visit, ~S~ to the sort, and ~zo~, ~zc~, ~za~, ~zR~ and ~zM~ to the expansion commands.
+In the normal state it binds ~TAB~ to the toggle, ~RET~ to the visit, ~o~ to the visit in another window, ~S~ to the sort, and ~zo~, ~zc~, ~za~, ~zR~ and ~zM~ to the expansion commands.
 The evil motions keep their meaning.
 
 * Development

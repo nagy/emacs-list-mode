@@ -75,6 +75,8 @@
                 (list-mode-evil-test--binding "TAB")))
     (should (eq 'list-mode-visit-row
                 (list-mode-evil-test--binding "RET")))
+    (should (eq 'list-mode-visit-row-other-window
+                (list-mode-evil-test--binding "o")))
     (should (eq 'list-mode-sort
                 (list-mode-evil-test--binding "S")))
     (should (eq 'list-mode-expand-row
