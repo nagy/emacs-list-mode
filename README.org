@@ -145,6 +145,7 @@ Any other value prints as a field line, with the label padded in one column acro
 A hash table keeps no order, so its keys print sorted; an alist and a plist keep the order in which they were written.
 A section starts on a blank line, as the sections of a magit status buffer do, and the buffer holds no blank line above its first line.
 A section is a ~magit-section~ section, so ~TAB~, the mouse, ~M-n~ and ~M-p~, ~^~ and the level commands come from that library, and its options apply, such as ~magit-section-visibility-indicators~.
+The mode turns off the highlight of the current section, so the section at point keeps no background over the faces of its values.
 The mode starts with no cached fold, so a buffer that shows another row does not inherit one.
 
 ~TAB~ folds a section, ~g~ prints the details again from the row, ~RET~ opens the value at point, and ~w~ copies the value at point, or the line when the value is plain text.

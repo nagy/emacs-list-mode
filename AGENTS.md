@@ -427,7 +427,10 @@ in both buffers.
   that grows would leave an integer behind.  The mode derives
   `magit-section-mode`, so its keymap, mouse, motions and level commands
   reach the buffer, and the visibility cache of the library keeps a fold
-  across a reprint by the key path.  The render calls
+  across a reprint by the key path.  The mode turns
+  `magit-section-highlight-current` off in its buffer, because that
+  highlight paints a whole section with a background and covers the
+  faces of the values.  The render calls
   `magit-section-show` on the root after the print, because the cache
   restores the hidden state but no overlay.
 - The mode clears the visibility cache and the root section, so a buffer

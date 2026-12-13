@@ -73,7 +73,10 @@
 ;;   visibility cache of `magit-section' keys a fold by the key path of
 ;;   the section, so a reprint keeps it and the mode owns no fold table.
 ;;   `list-detail-render' finds the section that held point by its
-;;   identifier, so point returns to the heading that it was on.
+;;   identifier, so point returns to the heading that it was on.  The
+;;   mode turns off `magit-section-highlight-current', because the
+;;   highlight of the library paints a whole section with a background
+;;   and covers the faces of the values.
 ;; - A value prints on one line.  The mode truncates a long line, as
 ;;   `magit-section-mode' does, and `visual-line-mode' wraps it when the
 ;;   reader asks; the renderer never fills, because a fill would break
@@ -341,12 +344,15 @@ row and prints the buffer, and `g' prints the details again.  A field
 whose value is a typed value answers `RET' and a click through
 `list-value-visit', and `TAB' folds the section at point through
 `magit-section-mode'.  The buffer starts with no folds, so it shows
-the same sections whichever row it held before.
+the same sections whichever row it held before.  The section at point
+keeps no background, because the whole-section highlight of
+`magit-section' would cover the faces of the values.
 
 \\{list-detail-mode-map}"
   :group 'list
   :interactive nil
   (setq-local magit-section-visibility-cache nil)
+  (setq-local magit-section-highlight-current nil)
   (setq-local magit-root-section nil)
   (setq-local revert-buffer-function #'list-detail-revert)
   (list-value--install-things))

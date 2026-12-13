@@ -403,6 +403,16 @@ neither mechanism of `magit-section' carries a fold over."
                    (oref (car (oref magit-root-section children))
                          value)))))
 
+(ert-deftest list-mode-detail-keeps-the-section-unhighlighted ()
+  "The section at point keeps no background over the faces of its values."
+  (list-mode-detail-test--with-detail list-mode-detail-test--sample
+    (search-forward "Maintainers")
+    (beginning-of-line)
+    (magit-section-update-highlight t)
+    (should-not (cl-some (lambda (overlay)
+                           (eq (overlay-get overlay 'font-lock-face)
+                               'magit-section-highlight))
+                         (overlays-in (point-min) (point-max))))))
 ;;; Entry points
 
 (ert-deftest list-mode-detail-show-opens-a-buffer ()
