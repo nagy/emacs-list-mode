@@ -22,12 +22,21 @@ License: AGPL-3.0-or-later.
   action and the imenu index.
 - `list-mode-demo.el` — the `M-x list-demo` table of live frames,
   windows and buffers, an optional layer over `map-extras`.
+- `list-mode-value.el` — the typed value protocol, `list-value-text`
+  and its family, the `list-path` record, the type layers and the
+  `thing-at-point` providers.
+- `list-mode-url.el` — the layer that prints a `url` record as a link.
+- `list-mode-detail.el` — the detail buffer, `list-detail-mode`, the
+  map walk with its sections and counts, the folds and the command that
+  opens one row's details.
+- `list-mode-ts.el` — optional timestamp layer for the `ts` record.
 - `list-mode-evil.el` — optional evil layer, one local minor mode.
-- `test/` — `list-mode-test.el` for the library, `list-mode-map-test.el`
-  for the map row, `list-mode-demo-test.el` for the demo,
-  `list-mode-evil-test.el` for the evil layer, and
-  `list-mode-test-helper.el` for the fixture row, the fixture mode and
-  the macros.
+- `test/` — `list-mode-test.el` for the library, `list-mode-value-test.el`
+  for the typed values, `list-mode-detail-test.el` for the detail
+  buffer, `list-mode-map-test.el` for the map row,
+  `list-mode-demo-test.el` for the demo, `list-mode-evil-test.el` for
+  the evil layer, and `list-mode-test-helper.el` for the fixture row,
+  the fixture mode and the macros.
 - `flake.nix` — the flake parts of the house `common` input: package
   build, ERT check, package-lint, checkdoc, devShell, treefmt.
 
@@ -101,6 +110,40 @@ expensive test leaves `list-row-stale-p` at nil and sets
 asked for, and the same set answers nil until the printed rows change,
 so a refresh that cannot clear the staleness does not loop under
 `auto-revert-mode`.
+
+### Typed values
+
+`list-mode-value.el` renders a value by its type through
+`list-value-text`, a generic whose methods answer one string or one
+`(TEXT . PROPERTIES)` cell.  The text carries the value under the
+`list-value` property, so a command reads the value and never parses
+the printed text.  `list-value-visit` opens it, `list-value-things`
+names it for `thing-at-point`, and `list-value--install-things` adds
+the `url` and `filename` providers, with their bounds and motion
+providers, to a table buffer and to a detail buffer alike.
+`list-path` is a small record of a file name, a line and a column.
+The map row renders its cells through `list-value-text`, so a URL or
+a path prints as a link without a formatter of its own.  A JSON row
+keeps its own cell formatter and renders its detail values through the
+value layer.  `list-mode-url.el` adds the `url` method and `list-mode-ts.el`
+adds the `ts` method; `list-value--layers` maps a value type to the
+feature that renders it, and the default method loads that feature on
+the first value of the type, so no layer loads at the load of the base.
+
+### Details
+
+A row answers `list-row-details` with a map, and `list-mode-show-detail`
+(`d`) prints it in a `list-detail-mode` buffer.  The mode owns its fold
+table, and the command and `list-detail-show` refuse a stale row as a
+visit does.  The walk takes its
+shape from the type of each value: a container map is a section whose
+heading names the key and the count, a sequence joins its rendered
+elements, and any other value is a field line.  A nil value in a section
+prints its key alone, the labels of the top map share one column, and
+the keys of the items of a section align within it.  `list-detail-keys`
+answers the display order, and `list-detail-map-p` is the strict
+container test.  A fold is an overlay over the body of a section, its
+state is a hash table of the key path, and `TAB` toggles it.
 
 ### Optional layer
 
@@ -305,6 +348,61 @@ that `map-elt` refuses on a dead object.
   but a string or a `(TEXT . PROPERTIES)` cons, so a formatter runs
   before a cell reaches the base, and the first cell stays a string for
   the indentation.
+- A value renders through `list-value-text` and tests no `mapp`.  Emacs
+  answers `mapp` for a string, a plain list and a vector, and
+  `map-extras` widens the protocol to a `url` and a `ts` record, so a
+  map test would print a URL as a section of its slots.
+- The `list-value` text property carries the raw value, and a command
+  never reads the printed text.  A shortened label therefore browses the
+  real URL and opens the real file, and `thing-at-point` answers the
+  value at point through `list-value-things`.
+- A proper list is a sequence that joins its rendered elements, and a
+  list whose cdr is a property list of symbol keys is a cell that passes
+  through to the printer.  Without that test a list that starts with a
+  string, such as `("a" 2 t)`, would read as a cell.
+- A method for a struct type must follow the `cl-defstruct` that defines
+  it, because `cl-defmethod` refuses the type before then with "Unknown
+  specializer".  The `url` and `ts` methods therefore sit in their own
+  files, and `list-value--layer-now` loads the layer on the first value
+  of the type, which is the only moment when the type exists.  Never
+  load a layer at the load of the base, and never use
+  `with-eval-after-load`: package-lint refuses that form in a package.
+- A details map is walked in `map-keys` order.  An alist and a plist
+  keep the order in which a consumer wrote them, and a hash table keeps
+  no order, so `list-detail-keys` sorts its keys for a stable buffer.
+- `list-detail-map-p` is the strict container test and never `mapp`, for
+  the reason above.  `nil` is the empty alist, so an empty section is a
+  hash table.
+- The detail walk infers the shape: a container map is a section, a
+  sequence joins, a nil value in a section prints its key alone, and any
+  other value is a field.  A consumer declares no field list, no section
+  list and no count.
+- The labels of the top map align in one column across the whole buffer,
+  and the keys of the items of a section align within that section.
+  A section of the top map is flush; a section within a section indents
+  by `list-detail-indent`.  The alignment counts the display width, so
+  a key of wide characters lines up with an ASCII one.
+- A fold is an overlay with an `invisible` property that
+  `buffer-invisibility-spec` hides, keyed by the key path of the section,
+  so a reprint keeps the fold.  The render records the heading position
+  of every section, so point returns to the heading that a toggle folded.
+  Unfolding removes the key, so `hash-table-keys` stays an honest list of
+  the folded sections.
+- The detail renderer coerces the answer of `list-value-text` through
+  `list-value--text-string`, because `insert` takes a string and a cell
+  cons is not one.  A newline in the text becomes a space, because a
+  field prints on one line.
+- A sequence renders each element through `list-value--text-string` and
+  not `mapconcat` of `list-value-text`: an element may answer a cell
+  cons, which `mapconcat` cannot join.  A one-element list is a
+  sequence; only a non-empty property list makes a cell, because a
+  propertyless cell prints as its own text.
+- The motion provider of `thing-at-point` walks past a value, and past
+  the runs that answer another thing, so a repeated `forward-thing`
+  reaches the second value of a line and never signals.
+- A directory path paints `list-value-directory`, which the value layer
+  defines and which inherits `dired-directory`: Dired need not be
+  loaded for the face to exist.
 - A table of live objects refreshes through `list-mode-reprint`.  Two map
   rows that wrap the same object compare `equal`, so
   `list-mode-set-rows` finds no change in a list of them.  A live tree
@@ -406,9 +504,11 @@ window and puts the previous buffer back.  Batch redisplay runs no
 `run-hook-with-args' itself, and the real tty behavior needs a manual
 check.
 
-The evil suite needs evil on the load path; `nagy.emacs.buildRequires`
-supplies it, through the wrapper that the ERT phase runs.  Run the suite
-by hand inside `nix develop`.
+The evil suite needs evil on the load path, and the timestamp test of
+the value suite needs `ts`; `nagy.emacs.buildRequires` supplies both,
+through the wrapper that the ERT phase runs.  The value suite skips its
+timestamp test when `ts` is missing.  Run the evil suite by hand inside
+`nix develop`.
 
 The JSON suite runs `sh` one-liners, so it needs a POSIX shell and no
 other dependency.  It covers both run modes, the failure that keeps the
@@ -428,5 +528,8 @@ flake names no `map-extras` input, so verify both by hand with
 | Emacs 31.1 | required | `cl-defmethod` dispatches on a `cl-defstruct` type, and the table uses vector rows. |
 | `map.el` | builtin | `list-map-row` reads its cells through `map-elt`. |
 | `json.el` | builtin | `list-mode-json.el` parses the payload and renders an array or an object cell. |
+| `url-parse.el` | builtin | `list-value-text` renders a `url` record as a link. |
+| `thingatpt.el` | builtin | The value layer adds the `url` and `filename` providers. |
 | map-extras | optional | Widens `map.el` to windows, buffers, frames and the other builtin objects, for `list-mode-map.el` and `list-mode-demo.el`. |
 | evil | optional | Only `list-mode-evil.el` needs it, and the package headers keep it out. |
+| `ts` | optional | Only `list-mode-ts.el` needs it, and the package headers keep it out. |

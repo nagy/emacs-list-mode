@@ -91,6 +91,7 @@
 
 (require 'map)
 (require 'list-mode)
+(require 'list-mode-value)
 
 (cl-defstruct (list-map-row (:include list-row)
                             (:constructor list-map-row-create))
@@ -123,15 +124,11 @@ reads the values that it compares through this function."
 
 (defun list-map-row-cell-text (value)
   "Return VALUE as the text of a cell.
-An absent value answers an empty string, a string answers itself, a
-number answers its decimal text, and anything else answers the
-`format' of `%s'.  A value that must print as a cons of text and
-button properties takes a `:formatter' of its column."
-  (cond
-   ((null value) "")
-   ((stringp value) value)
-   ((numberp value) (number-to-string value))
-   (t (format "%s" value))))
+The text comes from `list-value-text', so a typed value keeps its
+face, its link and its `thing-at-point' entry, and a cons of text
+and button properties passes through to the printer.  A column that
+needs a different text sets its own `:formatter'."
+  (list-value-text value))
 
 (defun list-map-row--cell (row column)
   "Return the cell of ROW for COLUMN.
@@ -166,6 +163,14 @@ The base caches the answer on the row, so a maker runs once per
 print of an expanded row, and a nil answer demotes the row."
   (when-let* ((maker (list-map-tree-row-child-maker row)))
     (funcall maker row)))
+
+(cl-defmethod list-row-details ((row list-map-row))
+  "Return the whole map of ROW as its details.
+A detail buffer needs no declaration of its own: an alist, a plist
+or a hash table row prints every entry, and a value that is itself a
+map prints as a section.  A row over a builtin object answers no
+container map, so `list-detail-show' reports that it has none."
+  (list-map-row-object row))
 
 (provide 'list-mode-map)
 ;;; list-mode-map.el ends here

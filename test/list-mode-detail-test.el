@@ -1,0 +1,349 @@
+;;; list-mode-detail-test.el --- ERT tests for the detail buffers -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2026  Daniel Nagy
+
+;; This file is not part of GNU Emacs.
+
+;; This program is free software: you can redistribute it and/or modify
+;; it under the terms of the GNU Affero General Public License as
+;; published by the Free Software Foundation, either version 3 of the
+;; License, or (at your option) any later version.
+
+;; This program is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU Affero General Public License for more details.
+
+;; You should have received a copy of the GNU Affero General Public
+;; License along with this program.  If not, see
+;; <https://www.gnu.org/licenses/>.
+
+;;; Commentary:
+
+;; Tests for the detail buffer: the map test, the key order, the
+;; alignment of the labels and of the items, the sections and their
+;; counts, the nil entry, the fold, the visit action and the two entry
+;; points that open the buffer.
+
+;;; Code:
+
+(require 'cl-lib)
+(require 'ert)
+(require 'url-parse)
+
+(require 'list-mode-test-helper)
+(require 'list-mode-detail)
+(require 'list-mode-map)
+
+(defmacro list-mode-detail-test--with-detail (map &rest body)
+  "Render MAP in a fresh detail buffer and run BODY.
+Point starts at the beginning of the buffer."
+  (declare (indent 1) (debug t))
+  `(with-temp-buffer
+     (list-detail-mode)
+     (setq-local list-detail-row (list-map-row-create :key "k"
+                                                      :object ,map))
+     (setq-local list-detail--folds (make-hash-table :test #'equal))
+     (list-detail-render)
+     (goto-char (point-min))
+     ,@body))
+
+(defun list-mode-detail-test--text ()
+  "Return the text of the buffer without its properties."
+  (buffer-substring-no-properties (point-min) (point-max)))
+
+(defconst list-mode-detail-test--sample
+  '(("Name" . "example")
+    ("Version" . "1.0")
+    ("Maintainers" . (("Alice" . nil) ("Bob" . nil)))
+    ("Build Inputs" . (("libfoo" . "a") ("libbar" . "b"))))
+  "Detail map of the fixture, in the order of a reader.")
+
+;;; Shape
+
+(ert-deftest list-mode-detail-map-p-accepts-a-container-map ()
+  "A hash table, an alist and a plist are detail maps."
+  (should (list-detail-map-p (make-hash-table)))
+  (should (list-detail-map-p '(("a" . 1))))
+  (should (list-detail-map-p '((a . 1) (b . 2))))
+  (should (list-detail-map-p '(:a 1 :b 2))))
+
+(ert-deftest list-mode-detail-map-p-refuses-what-mapp-accepts ()
+  "A string, a plain list and a vector are not detail maps."
+  (should-not (list-detail-map-p "alpha"))
+  (should-not (list-detail-map-p '("a" "b")))
+  (should-not (list-detail-map-p [1 2 3]))
+  (should-not (list-detail-map-p '(1 2 3)))
+  (should-not (list-detail-map-p nil)))
+
+(ert-deftest list-mode-detail-keys-keep-the-written-order ()
+  "An alist and a plist answer their keys in the order written."
+  (should (equal '("b" "a") (list-detail-keys '(("b" . 1) ("a" . 2)))))
+  (should (equal '(:b :a) (list-detail-keys '(:b 1 :a 2)))))
+
+(ert-deftest list-mode-detail-keys-sort-a-hash-table ()
+  "A hash table, which keeps no order, answers its keys sorted."
+  (let ((table (make-hash-table :test #'equal)))
+    (puthash "b" 1 table)
+    (puthash "a" 2 table)
+    (puthash "c" 3 table)
+    (should (equal '("a" "b" "c") (list-detail-keys table)))))
+
+(ert-deftest list-mode-detail-keys-refuse-a-non-map ()
+  "Anything but a container map answers no keys."
+  (should-not (list-detail-keys "alpha"))
+  (should-not (list-detail-keys nil))
+  (should-not (list-detail-keys '(1 2 3))))
+
+(ert-deftest list-mode-detail-key-text-humanizes-a-symbol ()
+  "A symbol key drops the colon, separates the words and capitalizes."
+  (should (equal "Store path" (list-detail--key-text :store-path)))
+  (should (equal "Name" (list-detail--key-text 'name)))
+  (should (equal "Name" (list-detail--key-text "Name"))))
+
+;;; Printing
+
+(ert-deftest list-mode-detail-prints-fields-and-sections ()
+  "A map prints aligned fields, a counted section and nil items."
+  (list-mode-detail-test--with-detail list-mode-detail-test--sample
+    (should (equal (concat "Name:    example\n"
+                           "Version: 1.0\n"
+                           "Maintainers (2)\n"
+                           "Alice\n"
+                           "Bob\n"
+                           "Build Inputs (2)\n"
+                           "libfoo a\n"
+                           "libbar b\n")
+                   (list-mode-detail-test--text)))))
+
+(ert-deftest list-mode-detail-pads-one-global-label-column ()
+  "The labels of the top map share one column across the buffer."
+  (list-mode-detail-test--with-detail
+      '(("A" . "1") ("Longer" . "2") ("B" . "3"))
+    (should (equal "A:      1\nLonger: 2\nB:      3\n"
+                   (list-mode-detail-test--text)))))
+
+(ert-deftest list-mode-detail-aligns-the-items-of-a-section ()
+  "The item keys of a section align within that section alone."
+  (list-mode-detail-test--with-detail
+      '(("Group" . (("x" . "1") ("yyy" . "2")))
+        ("Next" . (("a" . "3"))))
+    (should (equal (concat "Group (2)\n"
+                           "x   1\n"
+                           "yyy 2\n"
+                           "Next (1)\n"
+                           "a 3\n")
+                   (list-mode-detail-test--text)))))
+
+(ert-deftest list-mode-detail-indents-a-nested-section ()
+  "A section within a section indents by `list-detail-indent'."
+  (list-mode-detail-test--with-detail
+      '(("Outer" . (("Inner" . (("x" . "1"))))))
+    (should (equal "Outer (1)\n  Inner (1)\n  x 1\n"
+                   (list-mode-detail-test--text)))))
+
+(ert-deftest list-mode-detail-prints-an-empty-section ()
+  "An empty hash table is a section without a body and a count."
+  (list-mode-detail-test--with-detail
+      (list (cons "Empty" (make-hash-table)))
+    (should (equal "Empty\n" (list-mode-detail-test--text)))))
+
+(ert-deftest list-mode-detail-humanizes-a-plist ()
+  "A plist prints its symbol keys as labels."
+  (list-mode-detail-test--with-detail
+      '(:store-path "/tmp/a" :size 3)
+    (should (equal "Store path: /tmp/a\nSize:       3\n"
+                   (list-mode-detail-test--text)))))
+
+(ert-deftest list-mode-detail-prints-a-typed-value ()
+  "A URL and a path print the text of their type."
+  (let ((map (list (cons "Home" (url-generic-parse-url "https://a.example/"))
+                   (cons "File" (list-path-create :path "/tmp/a")))))
+    (list-mode-detail-test--with-detail map
+      (should (equal "Home: https://a.example/\nFile: /tmp/a\n"
+                     (list-mode-detail-test--text))))))
+
+(ert-deftest list-mode-detail-joins-a-sequence-value ()
+  "A sequence value joins its elements on one line."
+  (list-mode-detail-test--with-detail
+      '(("Tags" . ("a" "b" "c")))
+    (should (equal "Tags: a, b, c\n" (list-mode-detail-test--text))))
+  (list-mode-detail-test--with-detail
+      '(("Tags" . ("ui")))
+    (should (equal "Tags: ui\n" (list-mode-detail-test--text)))))
+
+(ert-deftest list-mode-detail-prints-a-cell-with-its-properties ()
+  "A cell value prints its text and keeps the properties of the cell."
+  (list-mode-detail-test--with-detail
+      (list (cons "Name" '("alpha" face bold)))
+    (should (equal "Name: alpha\n" (list-mode-detail-test--text)))
+    (goto-char (point-min))
+    (search-forward "alpha")
+    (should (eq 'bold (get-text-property (1- (point)) 'face)))))
+
+(ert-deftest list-mode-detail-puts-a-multiline-value-on-one-line ()
+  "A newline in a value becomes a space, so the layout stays one line."
+  (list-mode-detail-test--with-detail
+      '(("Desc" . "one\ntwo"))
+    (should (equal "Desc: one two\n" (list-mode-detail-test--text)))))
+
+(ert-deftest list-mode-detail-aligns-a-wide-key ()
+  "The alignment counts the display width, not the characters."
+  (list-mode-detail-test--with-detail
+      '(("a" . "1") ("日本" . "2"))
+    (should (equal "a:    1\n日本: 2\n" (list-mode-detail-test--text)))))
+
+(ert-deftest list-mode-detail-names-every-line-with-its-section ()
+  "A line of a section carries the key path of that section."
+  (list-mode-detail-test--with-detail list-mode-detail-test--sample
+    (search-forward "Bob")
+    (beginning-of-line)
+    (should (equal '("Maintainers") (list-detail--section-at-point)))
+    (goto-char (point-min))
+    (should-not (list-detail--section-at-point))))
+
+;;; Folding
+
+(ert-deftest list-mode-detail-toggles-a-section ()
+  "A toggle folds the body of the section at point and unfolds it."
+  (list-mode-detail-test--with-detail list-mode-detail-test--sample
+    (search-forward "Maintainers")
+    (beginning-of-line)
+    (list-detail-toggle-section)
+    (should (equal '(("Maintainers")) (hash-table-keys list-detail--folds)))
+    (let ((overlays (overlays-in (point-min) (point-max))))
+      (should (= 1 (length overlays)))
+      (should (eq 'list-detail-folded
+                  (overlay-get (car overlays) 'invisible))))
+    (list-detail-toggle-section)
+    (should-not (overlays-in (point-min) (point-max)))
+    (should-not (hash-table-keys list-detail--folds))))
+
+(ert-deftest list-mode-detail-fold-keeps-point-on-the-heading ()
+  "A toggle leaves point on the heading of the folded section."
+  (list-mode-detail-test--with-detail list-mode-detail-test--sample
+    (search-forward "Maintainers")
+    (beginning-of-line)
+    (list-detail-toggle-section)
+    (should (looking-at-p "Maintainers"))))
+
+;;; Actions
+
+(ert-deftest list-mode-detail-visits-the-value-at-point ()
+  "The visit command opens the value of the text at point."
+  (let ((opened nil)
+        (map (list (cons "Home"
+                         (url-generic-parse-url "https://a.example/")))))
+    (list-mode-detail-test--with-detail map
+      (search-forward "https")
+      (cl-letf (((symbol-function 'browse-url)
+                 (lambda (target) (setq opened target))))
+        (list-detail-visit-value))
+      (should (equal "https://a.example/" opened)))))
+
+(ert-deftest list-mode-detail-visits-no-value ()
+  "The visit command signals on a line without a typed value."
+  (list-mode-detail-test--with-detail '(("Name" . "alpha"))
+    (goto-char (point-min))
+    (should-error (list-detail-visit-value) :type 'user-error)))
+
+(ert-deftest list-mode-detail-copies-the-value-at-point ()
+  "The copy command adds the value, not the shortened text, to the ring."
+  (let ((map (list (cons "File" (list-path-create :path "/tmp/a")))))
+    (list-mode-detail-test--with-detail map
+      (search-forward "/tmp")
+      (list-detail-copy-value)
+      (should (equal "/tmp/a" (car kill-ring))))))
+
+(ert-deftest list-mode-detail-render-reads-the-row-again ()
+  "A reprint prints the details that the row answers now."
+  (list-mode-detail-test--with-detail '(("Name" . "alpha"))
+    (setf (list-map-row-object list-detail-row) '(("Name" . "beta")))
+    (list-detail-render)
+    (should (equal "Name: beta\n" (list-mode-detail-test--text)))))
+
+(ert-deftest list-mode-detail-reprint-keeps-the-line ()
+  "A reprint on a field line keeps the line of point."
+  (list-mode-detail-test--with-detail
+      '(("A" . "1") ("B" . "2") ("C" . "3"))
+    (forward-line 2)
+    (list-detail-revert)
+    (should (= 3 (line-number-at-pos)))))
+
+(ert-deftest list-mode-detail-mode-owns-its-fold-table ()
+  "The mode sets the fold table, so a caller need not."
+  (with-temp-buffer
+    (list-detail-mode)
+    (should (hash-table-p list-detail--folds))
+    (setq-local list-detail-row
+                (list-map-row-create :key "k"
+                                     :object '(("S" . (("x" . "1"))))))
+    (list-detail-render)
+    (should (equal "S (1)\nx 1\n"
+                   (buffer-substring-no-properties
+                    (point-min) (point-max))))))
+
+;;; Entry points
+
+(ert-deftest list-mode-detail-show-opens-a-buffer ()
+  "The entry function opens a detail buffer that keeps the row."
+  (let ((row (list-map-row-create :key "k" :object '(("Name" . "alpha")))))
+    (let ((buffer (list-detail-show row)))
+      (unwind-protect
+          (with-current-buffer buffer
+            (should (derived-mode-p 'list-detail-mode))
+            (should (eq row list-detail-row))
+            (should (equal "Name: alpha\n"
+                           (buffer-substring-no-properties
+                            (point-min) (point-max))))
+            (should (equal "*list-detail k*" (buffer-name))))
+        (kill-buffer buffer)))))
+
+(ert-deftest list-mode-detail-show-refuses-a-row-without-details ()
+  "A row whose details are not a container map signals a `user-error'."
+  (let ((row (list-mode-test-row "k" "alpha")))
+    (should-error (list-detail-show row) :type 'user-error)))
+
+(ert-deftest list-mode-detail-show-refuses-a-stale-row ()
+  "A stale row is not read, as a visit refuses it too."
+  (let ((row (list-mode-test-row "k" "alpha" :stale t)))
+    (should-error (list-detail-show row) :type 'user-error)))
+
+(ert-deftest list-mode-detail-show-defaults-to-no-details ()
+  "The base row type answers no details."
+  (should-not (list-row-details (list-mode-test-row "k" "alpha"))))
+
+(ert-deftest list-mode-detail-map-row-answers-its-map ()
+  "A map row hands its whole map to the detail buffer."
+  (let* ((map '(("Name" . "alpha")))
+         (row (list-map-row-create :key "k" :object map)))
+    (should (eq map (list-row-details row)))))
+
+(ert-deftest list-mode-detail-command-shows-the-row-at-point ()
+  "`list-mode-show-detail' opens the row of the table line at point."
+  (with-temp-buffer
+    (list-mode)
+    (setq-local list-mode-columns [("Name" 10 t :key name)])
+    (list-mode-init)
+    (list-mode-set-rows
+     (list (list-map-row-create
+            :key "a" :object '((name . "alpha") (size . 3)))))
+    (goto-char (point-min))
+    (let ((buffer nil))
+      (cl-letf (((symbol-function 'pop-to-buffer)
+                 (lambda (target &rest _) (setq buffer target))))
+        (list-mode-show-detail))
+      (unwind-protect
+          (with-current-buffer buffer
+            (should (derived-mode-p 'list-detail-mode))
+            (should (equal "Name: alpha\nSize: 3\n"
+                           (buffer-substring-no-properties
+                            (point-min) (point-max)))))
+        (kill-buffer buffer)))))
+
+(ert-deftest list-mode-detail-command-is-bound ()
+  "The table keymap binds the detail command to `d'."
+  (should (eq 'list-mode-show-detail (lookup-key list-mode-map "d"))))
+
+(provide 'list-mode-detail-test)
+;;; list-mode-detail-test.el ends here

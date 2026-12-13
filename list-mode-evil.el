@@ -49,6 +49,7 @@
 ;;   TAB      expand or collapse the row at point
 ;;   RET      visit the row at point
 ;;   o        visit the row at point in another window
+;;   d        show the details of the row at point
 ;;   zo       expand the row at point
 ;;   zc       collapse the row at point
 ;;   za       expand or collapse the row at point
@@ -91,6 +92,7 @@
   '(([remap evil-ret] . list-mode-visit-row)
     ([remap evil-open-below] . list-mode-visit-row-other-window)
     ([remap evil-change-whole-line] . list-mode-sort)
+    ("d" . list-mode-show-detail)
     ("TAB" . list-mode-toggle-row)
     ("zo" . list-mode-expand-row)
     ("zc" . list-mode-collapse-row)

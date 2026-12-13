@@ -77,6 +77,8 @@
                 (list-mode-evil-test--binding "RET")))
     (should (eq 'list-mode-visit-row-other-window
                 (list-mode-evil-test--binding "o")))
+    (should (eq 'list-mode-show-detail
+                (list-mode-evil-test--binding "d")))
     (should (eq 'list-mode-sort
                 (list-mode-evil-test--binding "S")))
     (should (eq 'list-mode-expand-row

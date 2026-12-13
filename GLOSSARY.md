@@ -77,8 +77,43 @@ _Avoid_: Field name, attribute
 
 **Formatter**:
 The `:formatter` property of a column of a map row, a function from a column value to the text of a cell.
-The default one turns `nil` into empty text, a number into its decimal text and anything else through `format`.
+The default one is `list-value-text`, which renders a typed value and keeps its face and its link.
 _Avoid_: Renderer, printer
+
+**Typed value**:
+An object that renders through `list-value-text`, such as a `url` record, a `list-path` or a `ts` timestamp.
+Its method answers the text, keeps the value under the `list-value` text property and adds the face and the action that the type deserves, so a command never parses the printed text.
+_Avoid_: Value type, rich text, object
+
+**Value action**:
+What `list-value-visit` opens for a typed value, and the `RET` key and the click of a detail buffer reach it.
+The type owns the action, so the mode owns no per-type key.
+_Avoid_: Link handler, callback
+
+**Detail map**:
+The map that `list-row-details` answers for a row.
+A value that is a container map prints as a section, a sequence joins its rendered elements, and any other value prints through `list-value-text`.
+_Avoid_: Details, metadata, properties
+
+**Container map**:
+A value that a detail buffer descends into: a hash table, an alist of string or symbol keys, or a plist of symbol keys.
+The test is `list-detail-map-p` and never `mapp`, which answers non-nil for a string, a plain list and a `url` or `ts` record.
+_Avoid_: Nested map, submap
+
+**Detail field**:
+A line of a detail buffer that prints a label and a value.
+The labels of the top map share one column, an empty value still prints its label, and `TAB` folds a section rather than a field.
+_Avoid_: Entry, row, property
+
+**Detail section**:
+The block that a container map value prints as in a detail buffer.
+Its heading names the key and the number of its entries, the keys of its items align within the section, and an entry whose value is nil prints its key alone.
+_Avoid_: Group, subsection, table
+
+**Detail buffer**:
+The buffer of `list-detail-mode` that prints the detail map of one row.
+`list-mode-show-detail` opens it, the buffer keeps its row, and `g` prints the answer again.
+_Avoid_: Details view, inspector, info buffer
 
 **Child rows**:
 The rows that an expanded row prints below itself.

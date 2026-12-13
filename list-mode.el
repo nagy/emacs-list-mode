@@ -100,6 +100,15 @@
 ;; reaches the object without a lookup table, and the parent row and
 ;; the key path ride along for a bookmark record or an export.
 ;;
+;; A row may also answer `list-row-details' with a map of labels to
+;; typed values, and `list-mode-detail.el' prints that map in a
+;; `list-detail-mode' buffer.  A typed value renders through
+;; `list-value-text' and keeps its own action, its face and its
+;; `thing-at-point' entry, so a mode hands over a URL, a file or a
+;; timestamp as it is and declares no renderer.  The details of a
+;; row are a map, so a container map value becomes a section and a
+;; sequence joins its elements.
+;;
 ;; A row declares the mouse help that its line carries:
 ;; `list-row-help-echo' paints the text of the whole line and
 ;; `list-row-mouse-face' paints the cell that names the row, so a
@@ -229,6 +238,10 @@
 (require 'cl-lib)
 (require 'seq)
 (require 'tabulated-list)
+
+(require 'list-mode-value)
+
+(declare-function list-mode-show-detail "list-mode-detail" ())
 
 (defgroup list nil
   "Tables of row objects in the `list-mode' major mode."
@@ -425,6 +438,16 @@ and let the callback install the rows.")
   "Open what ROW stands for.
 A mode overrides this for the row types that a user can visit.")
 
+(cl-defgeneric list-row-details (row)
+  "Return the details of ROW as a map, or nil.
+A detail is a map of labels to typed values, container maps or nil,
+and `list-mode-show-detail' prints it in a `list-detail-mode'
+buffer.  A value that is a container map prints as a section, a
+value that is a sequence joins its rendered elements, and any other
+value prints through `list-value-text', so a URL, a file or a
+`ts' timestamp paints itself.  The base answers nil, so a row
+without details defines no method.")
+
 (cl-defgeneric list-row-stale-p (row)
   "Return non-nil when the data behind ROW is out of date.
 A row that wraps a live object answers whether that object still
@@ -463,6 +486,10 @@ went away."
 (cl-defmethod list-row-visit (row)
   "Signal that ROW has no visit action."
   (user-error "Row type %S defines no visit action" (type-of row)))
+
+(cl-defmethod list-row-details (_row)
+  "Return no details, because a row without a detail map has none."
+  nil)
 
 (cl-defmethod list-row-stale-p (_row)
   "Return nil, because a row holds no data that can go stale by itself."
@@ -1312,6 +1339,7 @@ WINDOW hints the window whose width decides the columns."
   "TAB" #'list-mode-toggle-row
   "RET" #'list-mode-visit-row
   "o" #'list-mode-visit-row-other-window
+  "d" #'list-mode-show-detail
   "S" #'list-mode-sort
   "{" #'list-mode-narrow-column
   "}" #'list-mode-widen-column
@@ -1335,7 +1363,8 @@ WINDOW hints the window whose width decides the columns."
 A derived mode sets `list-mode-columns' and its own fetchers, calls
 `list-mode-init', and prints through `list-mode-set-rows'.  A row is
 any object that answers `list-row-cells', `list-row-children',
-`list-row-expandable-p', `list-row-visit' and `list-row-stale-p',
+`list-row-expandable-p', `list-row-visit', `list-row-stale-p' and
+`list-row-details',
 which a `list-row' struct answers out of the box.  A row type of a
 mode's own also answers the state generics, `list-row-key',
 `list-row-expanded', `list-row-expandable', `list-row-child-rows'
@@ -1368,6 +1397,7 @@ at nil.
   (setq-local list-mode--face-warnings (make-hash-table :test #'equal))
   (setq-local list-mode--cell-warnings (make-hash-table :test #'equal))
   (setq-local list-mode--reverted-stale nil)
+  (list-value--install-things)
   (add-hook 'pre-redisplay-functions #'list-mode--pre-redisplay nil t)
   (add-hook 'context-menu-functions #'list-mode-context-menu nil t))
 
@@ -2029,6 +2059,11 @@ entry of the menu to the first."
       (when target
         (define-key menu [list-mode-refresh]
                     '(menu-item "Refresh Table" list-mode-revert))
+        (define-key menu [list-mode-show-detail]
+                    (list 'menu-item "Show Details" 'list-mode-show-detail
+                          :enable (and target
+                                       (not (list-row-stale-p target))
+                                       (list-row-details target))))
         (define-key menu [list-mode-visit-other-window]
                     (list 'menu-item "Visit Row in Another Window"
                           'list-mode-visit-row-other-window

@@ -155,6 +155,21 @@ while the answer still sits in the pipe."
     (should (equal ["aaaaaaaa-bbbb" "alpha" "10" "true" "/a, /b"]
                    (list-row-cells row list-json-test--columns)))))
 
+(ert-deftest list-json-row-answers-its-object-as-details ()
+  "A JSON row hands its whole object to a detail buffer."
+  (let ((row (list-json-row-create
+              :key "a"
+              :object '((name . "alpha")
+                        (label . t)
+                        (flag . :json-false)
+                        (none . :null)))))
+    (should (eq (list-map-row-object row) (list-row-details row)))
+    (should (equal "alpha"
+                   (list-value-text (map-elt (list-row-details row) 'name))))
+    (should (equal "true" (list-value-text t)))
+    (should (equal "false" (list-value-text :json-false)))
+    (should (equal "" (list-value-text :null)))))
+
 (ert-deftest list-json-row-answers-empty-cells-for-an-absent-path ()
   "A column without a path, and a path that the row does not hold, print empty."
   (let ((row (list-json-row-create :key "a"

@@ -110,6 +110,7 @@
 
 (require 'list-mode)
 (require 'list-mode-map)
+(require 'list-mode-value)
 
 (cl-defstruct (list-json-table (:constructor list-json-table-create))
   "Declaration of a table whose rows a command answers as JSON.
@@ -301,6 +302,20 @@ row type stays the same for every table that the adapter serves."
       (aset cells index
             (list-json--cell row (aref columns index))))
     cells))
+
+(cl-defmethod list-row-details ((row list-json-row))
+  "Return the whole parsed object of ROW as its details.
+A nested object becomes a section and an array joins its rendered
+elements, so a JSON row needs no detail declaration of its own."
+  (list-map-row-object row))
+
+(cl-defmethod list-value-text ((_value (eql :null)))
+  "Return the JSON null as empty text."
+  "")
+
+(cl-defmethod list-value-text ((_value (eql :json-false)))
+  "Return the JSON false as its text."
+  "false")
 
 ;;; Visit
 

@@ -9,11 +9,12 @@ The mode derives from [[https://www.gnu.org/software/emacs/manual/html_node/elis
 A derived mode hands the buffer its rows, and this package renders the table from them.
 A row expands into child rows, to any depth, and a mode may load those child rows in the background.
 A row whose data went away answers so, and the table dims it without refreshing itself.
+A row may also answer its details as a map, and the detail buffer prints that map with aligned labels and with values that their type renders.
 
 * Installation
 
 The package needs Emacs 31.1 and nothing else.
-Two optional libraries unlock an extra file each: evil for the evil layer, and [[https://github.com/nagy/emacs-map-extras][map-extras]] for the frame, window and buffer demo.
+Three optional libraries unlock an extra file each: evil for the evil layer, [[https://github.com/nagy/emacs-map-extras][map-extras]] for the frame, window and buffer demo, and [[https://github.com/alphapapa/ts.el][ts.el]] for timestamp values.
 The JSON layer needs no extra library, because parsing and process handling are builtin.
 
 #+begin_src emacs-lisp
@@ -59,13 +60,13 @@ A row is any object that answers the row generics, so a mode that already has re
 The shortest way in is a ~cl-defstruct~ that includes ~list-row~, which answers every generic out of the box, and Emacs then dispatches ~cl-defmethod~ on the type of the struct.
 A struct, not a class, because a record compares with ~equal~, and because a row is plain data that a mode builds and rebuilds.
 
-| Slot         | Meaning                                                                   |
-|--------------+---------------------------------------------------------------------------|
-| ~key~        | Identity of the row in its table, compared with ~equal~                    |
-| ~expandable~ | Non-nil when the row can show child rows                                  |
-| ~expanded~   | Non-nil when the table shows them                                         |
-| ~child-rows~ | ~nil~ for an unknown answer, ~:pending~ for a fetch in flight, or a list   |
-| ~cell-faces~ | Alist of a column name to a face that paints that cell for this row       |
+| Slot         | Meaning                                                                  |
+|--------------+--------------------------------------------------------------------------|
+| ~key~        | Identity of the row in its table, compared with ~equal~                  |
+| ~expandable~ | Non-nil when the row can show child rows                                 |
+| ~expanded~   | Non-nil when the table shows them                                        |
+| ~child-rows~ | ~nil~ for an unknown answer, ~:pending~ for a fetch in flight, or a list |
+| ~cell-faces~ | Alist of a column name to a face that paints that cell for this row      |
 
 The table reaches those five fields through ~list-row-key~, ~list-row-expanded~, ~list-row-expandable~, ~list-row-child-rows~ and ~list-row-cell-faces~, so a row type of a mode's own keeps its state where it likes.
 All but the key and the faces have a ~setf~ method, and the struct accessors stay private behind the generics.
@@ -74,13 +75,14 @@ The faces and the staleness test answer ~nil~ unless a row type overrides them, 
 The key is the identity of the printed line, so a refresh that builds new row objects keeps point on the same row.
 Keep a key stable across a refresh and unique in one table.
 
-Five generic functions define what a row does.
+Six generic functions define what a row does.
 
 - ~list-row-cells~ returns the cells of the row as a vector, for the column vector that it receives.
 - ~list-row-children~ returns the child rows, or ~:pending~ after starting a fetch, or ~nil~ for a leaf.
 - ~list-row-expandable-p~ decides whether a toggle reaches the row.
 - ~list-row-visit~ opens what the row stands for, for the RET key and the ~o~ key.
 - ~list-row-stale-p~ says whether the data behind the row went away.
+- ~list-row-details~ answers the map that a detail buffer prints, or ~nil~.
 
 A key must stay unique in one table, and it must stay the same across a refresh.
 A repeated key still prints each line with its own row, and the table warns about it, but point keeping and the key path name the first row.
@@ -121,6 +123,64 @@ The printer attaches both, so a mode that wants them needs no ~tabulated-list-pr
   'highlight)
 #+end_src
 
+* Details and typed values
+
+A row answers ~list-row-details~ with a map, and ~d~ prints that map in a separate buffer.
+The shape of the buffer follows the type of each value, so a mode declares no field, no section and no count.
+
+#+begin_src emacs-lisp
+(cl-defmethod list-row-details ((row bug-row))
+  "Return the details of the bug of ROW."
+  (list (cons "ID" (format "#%d" (bug-row-id row)))
+        (cons "Title" (bug-row-title row))
+        (cons "State" (bug-row-state row))
+        (cons "Homepage" (url-generic-parse-url "https://bugs.example"))
+        (cons "Tags" '("ui" "network"))))
+#+end_src
+
+A value that is a container map prints as a section, with a heading that names the key and counts its entries, and an entry whose value is ~nil~ prints its key alone.
+Any other value prints as a field line, with the label padded in one column across the whole buffer, and a sequence joins its rendered elements.
+A hash table keeps no order, so its keys print sorted; an alist and a plist keep the order in which they were written.
+
+~TAB~ folds a section, ~g~ prints the details again from the row, ~RET~ opens the value at point, and ~w~ copies the value at point, or the line when the value is plain text.
+A mode hands over the value itself, and the type layer renders it:
+
+| Type                   | Text                              | Action and things             |
+|------------------------+-----------------------------------+-------------------------------|
+| ~url~ record           | The URL                           | ~browse-url~, ~url~ thing     |
+| ~list-path~            | The abbreviated name and position | ~find-file~, ~filename~ thing |
+| ~ts~ record (optional) | The formatted timestamp           | None                          |
+| string, number, symbol | Its text                          | None                          |
+| ~t~, ~nil~             | ~true~, or empty text             | None                          |
+| sequence               | Its elements, joined by a comma   | None                          |
+| other                  | Its ~format~ text                 | None                          |
+
+#+begin_src emacs-lisp
+(let* ((file (list-path-create :path "/tmp/a" :line 7))
+       (url (url-generic-parse-url "https://example.com")))
+  (list-value-text url)   ; a link that keeps the URL behind it
+  (list-value-visit file) ; opens /tmp/a on line 7
+  (thing-at-point 'url))  ; asks the value at point, not the printed text
+#+end_src
+
+~list-value-text~ keeps the value under the ~list-value~ text property, so a shortened label still browses the real URL and opens the real file.
+A table sets the ~url~ and ~filename~ providers of ~thing-at-point~, so ~thing-at-point~, ~browse-url-at-point~ and every command built on them read the value at point, in a detail buffer and in a table cell alike.
+The map row renders its cells through the value layer.
+A JSON row keeps its own cell formatter, because a JSON array or object needs its JSON text, and its detail buffer still renders the parsed values through the value layer.
+A URL that JSON holds as a string stays a string: a string carries no type, so the layer paints no link for it.
+
+~list-mode-value.el~ holds the protocol and the path type, ~list-mode-url.el~ prints a URL, and ~list-mode-ts.el~ is the optional timestamp layer.
+A layer loads on the first value of its type, so a table that prints no URL pays no ~url-parse~ load and a user without ~ts~ pays nothing.
+A consumer type needs one ~cl-defmethod~ next to its own ~cl-defstruct~, because Emacs refuses a method for a struct type that its ~cl-defstruct~ did not define yet:
+
+#+begin_src emacs-lisp
+(cl-defstruct revision hash)
+(cl-defmethod list-value-text ((value revision))
+  "Return the short hash of the revision VALUE."
+  (propertize (substring (revision-hash value) 0 8)
+              'list-value value 'face 'font-lock-constant-face))
+#+end_src
+
 * Columns
 
 ~list-mode-columns~ is a vector in the shape of ~tabulated-list-format~: one ~(NAME WIDTH SORTER . PROPS)~ list per column.
@@ -153,7 +213,7 @@ A column names its map key with ~:key~ and may print the value with ~:formatter~
          alists))
 #+end_src
 
-The adapter prints text: a column without a ~:key~, and a key that the map does not hold, answer an empty cell, and a value that is not text passes through the formatter first.
+The adapter prints text: a column without a ~:key~, and a key that the map does not hold, answer an empty cell, and every value passes through ~list-value-text~ first, so a URL or a path keeps its face and its link.
 The first cell stays a string, because the base puts the indentation in front of it.
 ~list-map-row-cell-text~ is the default formatter, and ~list-map-row-elt~ reads one column value for a predicate sorter.
 
@@ -302,16 +362,17 @@ An answer that arrives after a ~TAB~ collapsed the row leaves the row closed.
 
 * Keys
 
-| Key                 | Command                              |
-|---------------------+--------------------------------------|
-| ~TAB~               | ~list-mode-toggle-row~               |
-| ~RET~               | ~list-mode-visit-row~                |
-| ~o~                 | ~list-mode-visit-row-other-window~   |
-| ~S~                 | ~list-mode-sort~                     |
-| ~{~ and ~}~         | ~list-mode-narrow-column~ and ~list-mode-widen-column~ |
-| ~<mouse-2>~         | ~list-mode-mouse-visit~              |
-| ~<double-mouse-1>~  | ~list-mode-mouse-toggle~             |
-| ~g~                 | ~revert-buffer~                      |
+| Key                | Command                                                |
+|--------------------+--------------------------------------------------------|
+| ~TAB~              | ~list-mode-toggle-row~                                 |
+| ~RET~              | ~list-mode-visit-row~                                  |
+| ~o~                | ~list-mode-visit-row-other-window~                     |
+| ~d~                | ~list-mode-show-detail~                                |
+| ~S~                | ~list-mode-sort~                                       |
+| ~{~ and ~}~        | ~list-mode-narrow-column~ and ~list-mode-widen-column~ |
+| ~<mouse-2>~        | ~list-mode-mouse-visit~                                |
+| ~<double-mouse-1>~ | ~list-mode-mouse-toggle~                               |
+| ~g~                | ~revert-buffer~                                        |
 
 ~o~ visits the row at point in another window.
 The row owns its visit action, so the command cannot place the row itself: it binds ~display-buffer-overriding-action~ to one action that reuses a window which already shows the buffer, splits one otherwise, and keeps the selected window out of both.
@@ -388,12 +449,14 @@ A command of the evil layer carries ~:exclude-newline~, because the expanded ran
 
 * Options and faces
 
-| Option                  | Default | Meaning                                       |
-|-------------------------+---------+-----------------------------------------------|
-| ~list-mode-indent~      | ~2~     | Spaces that one level adds to the first cell  |
-| ~list-mode-fit-columns~ | ~t~     | Fit the columns to the window                 |
+| Option                  | Default | Meaning                                      |
+|-------------------------+---------+----------------------------------------------|
+| ~list-mode-indent~      | ~2~     | Spaces that one level adds to the first cell |
+| ~list-mode-fit-columns~ | ~t~     | Fit the columns to the window                |
+| ~list-detail-indent~    | ~2~     | Spaces that a section within a section adds  |
 
 The face ~list-row-placeholder~ colors the row that stands in while child rows load.
+The value layer paints ~list-value-link~, ~list-value-path~ and ~list-value-time~, and the detail buffer paints ~list-detail-label~ and ~list-detail-heading~.
 
 * Evil layer
 
@@ -407,7 +470,7 @@ The entry library loads the layer once evil loads, so both lines below are optio
 
 While ~list-mode-evil-auto-enable~ holds, which is the default, ~list-mode-evil-auto-setup~ loads the layer when evil loads and installs the bindings in every list table, including the tables that are already open.
 Set the option to ~nil~ before evil loads to keep the bindings off until a call to ~list-mode-evil-mode~.
-In the normal state it binds ~TAB~ to the toggle, ~RET~ to the visit, ~o~ to the visit in another window, ~S~ to the sort, and ~zo~, ~zc~, ~za~, ~zR~ and ~zM~ to the expansion commands.
+In the normal state it binds ~TAB~ to the toggle, ~RET~ to the visit, ~o~ to the visit in another window, ~d~ to the details, ~S~ to the sort, and ~zo~, ~zc~, ~za~, ~zR~ and ~zM~ to the expansion commands.
 The evil motions keep their meaning.
 
 * Development
@@ -419,19 +482,22 @@ nix fmt            # nixfmt
 nix develop        # Emacs with evil, for an interactive look
 #+end_src
 
-Version, description, licence, homepage and maintainers come from the header of ~list-mode.el~, so ~flake.nix~ names only the source, the package name and evil as a build-only dependency.
+Version, description, licence, homepage and maintainers come from the header of ~list-mode.el~, so ~flake.nix~ names only the source, the package name and the optional layers as build-only dependencies.
 
 The ERT suite lives in ~test/~, one file per source file.
 Run it without Nix:
 
 #+begin_src sh
-emacs --batch -L . -L test -L "$EVIL_LOAD_PATH" -L ../emacs-map-extras \
+emacs --batch -L . -L test -L "$EVIL_LOAD_PATH" -L "$TS_LOAD_PATH" \
+  -L ../emacs-map-extras \
   -l test/list-mode-test-helper.el \
-  -l test/list-mode-test.el -l test/list-mode-map-test.el \
+  -l test/list-mode-test.el -l test/list-mode-value-test.el \
+  -l test/list-mode-detail-test.el -l test/list-mode-map-test.el \
   -l test/list-mode-demo-test.el -l test/list-mode-evil-test.el \
   -l test/list-mode-json-test.el \
   -f ert-run-tests-batch-and-exit
 #+end_src
 
 The builtin-object tests of the map row and the demo suite load ~map-extras~ when it is on the load path, and skip otherwise.
+The timestamp test of the value suite skips without ~ts~ on the load path.
 The JSON suite runs a ~sh~ one-liner, so it needs a POSIX shell and nothing else.
