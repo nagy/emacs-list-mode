@@ -39,6 +39,12 @@
 ;; the text carries the record under the `list-value' property.  The
 ;; browser, `thing-at-point' and a command that copies the value
 ;; therefore read the value itself and never a shortened label.
+;;
+;; The display text is shortened the way the rest of the reader's
+;; Emacs shortens one: when `buffer-url' is loaded,
+;; `buffer-url-pretty-print' applies `buffer-url-shorten-alist', so a
+;; reader sees the short label of a host.  The package headers name no
+;; buffer-url dependency, and `fboundp' guards the call.
 
 ;;; Code:
 
@@ -47,10 +53,19 @@
 
 (require 'list-mode-value)
 
+(declare-function buffer-url-pretty-print "buffer-url")
+
 (cl-defmethod list-value-text ((value url))
-  "Return VALUE as the URL that it stands for."
-  (let ((url (url-recreate-url value)))
-    (propertize url
+  "Return VALUE as the shortened URL that it stands for.
+When buffer-url is loaded, `buffer-url-pretty-print' applies
+`buffer-url-shorten-alist', so a reader sees the short label of a
+host.  The text keeps the URL under the `list-value' property, so the
+browser, `thing-at-point' and a copy of the value read the full URL."
+  (let* ((url (url-recreate-url value))
+         (text (if (fboundp 'buffer-url-pretty-print)
+                   (buffer-url-pretty-print url)
+                 url)))
+    (propertize text
                 'list-value value
                 'face 'list-value-link
                 'mouse-face 'highlight

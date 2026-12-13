@@ -64,9 +64,15 @@
 ;; - A string answers itself and gains no `list-value' property.  The
 ;;   string may already carry properties of the mode that built the
 ;;   value, and the base paints and measures the text alone.
-;; - A path carries its own `kind', because `file-directory-p' in the
-;;   renderer would stat the file system for every cell of every
-;;   print.  A nil kind paints the file face.
+;; - A path asks the file system for its kind when the record holds
+;;   none, so a store path that no build reached paints as missing and
+;;   a directory paints as a directory.  A caller that stats once sets
+;;   `kind' and pays no stat at print.
+;; - The display text of a URL and of a path is shortened the way the
+;;   rest of the reader's Emacs shortens one: `buffer-url-pretty-print'
+;;   for a URL and `tired-shorten-path' for a path, each guarded with
+;;   `fboundp' because the package headers name no dependency.  The
+;;   `list-value' property keeps the real value either way.
 ;; - A type layer loads on the first value of its type, not at the load
 ;;   of this file, so a table that prints no URL pays no `url-parse'
 ;;   load and a user without `ts' pays nothing.  The default method
@@ -78,6 +84,8 @@
 (require 'cl-lib)
 (require 'thingatpt)
 
+(declare-function tired-shorten-path "tired-core")
+
 (defgroup list nil
   "Tables of row objects in the `list-mode' major mode."
   :group 'tabulated-list
@@ -88,10 +96,6 @@
   "Face for the text of a URL value."
   :group 'list)
 
-(defface list-value-path
-  '((t :inherit font-lock-string-face))
-  "Face for the text of a file value."
-  :group 'list)
 
 (defface list-value-time
   '((t :inherit font-lock-constant-face))
@@ -102,7 +106,15 @@
   '((t :inherit dired-directory))
   "Face for the text of a directory value.
 The layer defines the face here, so it paints a directory even in an
-Emacs that has not loaded Dired yet."
+Emacs that has not loaded Dired yet.  A file that exists keeps the
+face of its column, and a missing path paints `list-value-missing'."
+  :group 'list)
+
+(defface list-value-missing
+  '((t :inherit error))
+  "Face for the text of a path that no file system holds.
+A store path of a package that no build reached names no file on
+disk yet, and the reader reads it as a path that is not there."
   :group 'list)
 
 ;;; Type layers
@@ -221,31 +233,67 @@ its own.  A nil answer names no thing."
 (cl-defstruct (list-path (:constructor list-path-create))
   "Value that stands for a file or a directory.
 PATH is the file name, and LINE and COLUMN name a position in the
-file, or nil.  KIND is nil, `file' or `directory': the renderer
-paints a known directory in `dired-directory' and leaves the face of
-anything else to `list-value-path', because a file system test would
-cost every cell of every print."
+file, or nil.  KIND is nil, `file', `directory' or `missing': a nil
+kind asks the file system at print time, so a directory paints in
+`list-value-directory', a file that exists keeps the face of its
+column, and a missing path paints in `list-value-missing'.  A caller
+that stats once sets the slot and pays no stat at print."
   path
   line
   column
   kind)
 
+(defun list-value--path-text (path)
+  "Return PATH shortened for display.
+An absolute local path goes through `abbreviate-file-name' first, so
+a shorthand rule matches the text that a reader sees.  When tired is
+loaded, `tired-shorten-path' then applies `tired-shorthand-rules', so
+a rule that a reader sets for a link target reaches a store path too."
+  (let ((abbreviated (if (and (stringp path)
+                              (string-match-p "\\`[/~]" path))
+                         (abbreviate-file-name path)
+                       path)))
+    (if (fboundp 'tired-shorten-path)
+        (tired-shorten-path abbreviated)
+      abbreviated)))
+
+(defun list-value--path-kind (value)
+  "Return the file system kind of the path VALUE.
+A kind in the record answers without a file system call.  A nil kind
+asks the file system, so a path that no build reached answers
+`missing' and a directory answers `directory'."
+  (or (list-path-kind value)
+      (let ((path (list-path-path value)))
+        (cond ((file-directory-p path) 'directory)
+              ((file-exists-p path) 'file)
+              (t 'missing)))))
+
+(defun list-value--path-face (value)
+  "Return the face that paints the path VALUE, or nil.
+A directory takes the Dired face, a file that exists keeps the face
+of its column, and a missing path takes the error face."
+  (pcase (list-value--path-kind value)
+    ('directory 'list-value-directory)
+    ('missing 'list-value-missing)
+    (_ nil)))
+
 (cl-defmethod list-value-text ((value list-path))
-  "Return VALUE as its abbreviated file name and position."
+  "Return VALUE as its shortened file name and position.
+The text is shortened by `abbreviate-file-name' and, when tired is
+loaded, by `tired-shorten-path'.  The face follows the file system:
+a directory, a file that exists and a missing path each paint as the
+reader's tooling paints them."
   (let* ((path (list-path-path value))
-         (text (abbreviate-file-name path))
+         (text (list-value--path-text path))
          (line (list-path-line value))
          (column (list-path-column value))
          (text (if line
                    (format "%s:%s%s" text line
                            (if column (format ":%s" column) ""))
-                 text))
-         (face (if (eq (list-path-kind value) 'directory)
-                   'list-value-directory
-                 'list-value-path)))
+                 text)))
     (propertize text
                 'list-value value
-                'face face
+                'face (list-value--path-face value)
                 'mouse-face 'highlight
                 'follow-link t
                 'help-echo path)))

@@ -117,7 +117,10 @@ so a refresh that cannot clear the staleness does not loop under
 `list-value-text`, a generic whose methods answer one string or one
 `(TEXT . PROPERTIES)` cell.  The text carries the value under the
 `list-value` property, so a command reads the value and never parses
-the printed text.  `list-value-visit` opens it, `list-value-things`
+the printed text.  A URL shortens through `buffer-url-pretty-print`
+when buffer-url is loaded, and a path through `tired-shorten-path`
+when tired is loaded; each call sits behind `fboundp`, because the
+headers name neither dependency.  `list-value-visit` opens it, `list-value-things`
 names it for `thing-at-point`, and `list-value--install-things` adds
 the `url` and `filename` providers, with their bounds and motion
 providers, to a table buffer and to a detail buffer alike.
@@ -402,9 +405,16 @@ that `map-elt` refuses on a dead object.
 - The motion provider of `thing-at-point` walks past a value, and past
   the runs that answer another thing, so a repeated `forward-thing`
   reaches the second value of a line and never signals.
-- A directory path paints `list-value-directory`, which the value layer
-  defines and which inherits `dired-directory`: Dired need not be
-  loaded for the face to exist.
+- A path asks the file system for its kind when the record holds none,
+  so a store path that no build reached paints `list-value-missing` and
+  a directory paints `list-value-directory`, which inherits
+  `dired-directory` because Dired need not be loaded.  A file that
+  exists keeps the face of its column, as the reader's tooling paints
+  it.  A caller that stats once sets `kind` and pays no stat at print.
+- A display text may shorten: `buffer-url-pretty-print` for a URL and
+  `tired-shorten-path` for a path, each guarded with `fboundp`.  The
+  `list-value` property keeps the real value, so a shortened label
+  still browses the real URL and opens the real file.
 - A table of live objects refreshes through `list-mode-reprint`.  Two map
   rows that wrap the same object compare `equal`, so
   `list-mode-set-rows` finds no change in a list of them.  A live tree
@@ -535,3 +545,5 @@ flake names no `map-extras` input, so verify both by hand with
 | map-extras | optional | Widens `map.el` to windows, buffers, frames and the other builtin objects, for `list-mode-map.el` and `list-mode-demo.el`. |
 | evil | optional | Only `list-mode-evil.el` needs it, and the package headers keep it out. |
 | `ts` | optional | Only `list-mode-ts.el` needs it, and the package headers keep it out. |
+| buffer-url | optional | `buffer-url-pretty-print` shortens the text of a URL value. |
+| tired | optional | `tired-shorten-path` shortens the text of a path value. |

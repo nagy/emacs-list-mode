@@ -15,6 +15,8 @@ A row may also answer its details as a map, and the detail buffer prints that ma
 
 The package needs Emacs 31.1 and nothing else.
 Three optional libraries unlock an extra file each: evil for the evil layer, [[https://github.com/nagy/emacs-map-extras][map-extras]] for the frame, window and buffer demo, and [[https://github.com/alphapapa/ts.el][ts.el]] for timestamp values.
+When [[https://github.com/nagy/emacs-buffer-url][buffer-url]] is loaded, a URL value prints its short label; when [[https://github.com/nagy/emacs-tired][tired]] is loaded, a path value prints its shorthand.
+Neither library is a dependency, and the real value stays under the printed text either way.
 The JSON layer needs no extra library, because parsing and process handling are builtin.
 
 #+begin_src emacs-lisp
@@ -145,15 +147,15 @@ A hash table keeps no order, so its keys print sorted; an alist and a plist keep
 ~TAB~ folds a section, ~g~ prints the details again from the row, ~RET~ opens the value at point, and ~w~ copies the value at point, or the line when the value is plain text.
 A mode hands over the value itself, and the type layer renders it:
 
-| Type                   | Text                              | Action and things             |
-|------------------------+-----------------------------------+-------------------------------|
-| ~url~ record           | The URL                           | ~browse-url~, ~url~ thing     |
-| ~list-path~            | The abbreviated name and position | ~find-file~, ~filename~ thing |
-| ~ts~ record (optional) | The formatted timestamp           | None                          |
-| string, number, symbol | Its text                          | None                          |
-| ~t~, ~nil~             | ~true~, or empty text             | None                          |
-| sequence               | Its elements, joined by a comma   | None                          |
-| other                  | Its ~format~ text                 | None                          |
+| Type                   | Text                                           | Action and things             |
+|------------------------+------------------------------------------------+-------------------------------|
+| ~url~ record           | The URL, shortened by buffer-url               | ~browse-url~, ~url~ thing     |
+| ~list-path~            | The name, shortened by tired, and the position | ~find-file~, ~filename~ thing |
+| ~ts~ record (optional) | The formatted timestamp                        | None                          |
+| string, number, symbol | Its text                                       | None                          |
+| ~t~, ~nil~             | ~true~, or empty text                          | None                          |
+| sequence               | Its elements, joined by a comma                | None                          |
+| other                  | Its ~format~ text                              | None                          |
 
 #+begin_src emacs-lisp
 (let* ((file (list-path-create :path "/tmp/a" :line 7))
@@ -164,6 +166,7 @@ A mode hands over the value itself, and the type layer renders it:
 #+end_src
 
 ~list-value-text~ keeps the value under the ~list-value~ text property, so a shortened label still browses the real URL and opens the real file.
+A directory paints in ~list-value-directory~, a file that exists keeps the face of its column, and a missing path paints in ~list-value-missing~; the two faces inherit ~dired-directory~ and ~error~.
 A table sets the ~url~ and ~filename~ providers of ~thing-at-point~, so ~thing-at-point~, ~browse-url-at-point~ and every command built on them read the value at point, in a detail buffer and in a table cell alike.
 The map row renders its cells through the value layer.
 A JSON row keeps its own cell formatter, because a JSON array or object needs its JSON text, and its detail buffer still renders the parsed values through the value layer.
@@ -458,7 +461,7 @@ A command of the evil layer carries ~:exclude-newline~, because the expanded ran
 | ~list-detail-indent~    | ~2~     | Spaces that a section within a section adds  |
 
 The face ~list-row-placeholder~ colors the row that stands in while child rows load.
-The value layer paints ~list-value-link~, ~list-value-path~ and ~list-value-time~, and the detail buffer paints ~list-detail-label~ and ~list-detail-heading~.
+The value layer paints ~list-value-link~, ~list-value-directory~, ~list-value-missing~ and ~list-value-time~, and the detail buffer paints ~list-detail-label~ and ~list-detail-heading~.
 
 * Evil layer
 

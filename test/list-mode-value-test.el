@@ -27,10 +27,18 @@
 
 ;;; Code:
 
+(require 'cl-lib)
 (require 'ert)
 (require 'url-parse)
 
 (require 'list-mode-value)
+
+(defmacro list-mode-value-test--without-shorteners (&rest body)
+  "Run BODY with the optional URL and path shorteners off."
+  (declare (indent 0) (debug t))
+  `(cl-letf (((symbol-function 'buffer-url-pretty-print) nil)
+             ((symbol-function 'tired-shorten-path) nil))
+     ,@body))
 
 (defmacro list-mode-value-test--with-text (text &rest body)
   "Insert TEXT in a fresh buffer, install the providers and run BODY."
@@ -124,11 +132,23 @@
 
 (ert-deftest list-mode-value-url-text-keeps-the-value ()
   "The text of a URL names the URL behind it and paints as a link."
-  (let* ((url (url-generic-parse-url "https://example.com/a?b=1"))
-         (text (list-value-text url)))
-    (should (equal "https://example.com/a?b=1" text))
-    (should (eq url (get-text-property 0 'list-value text)))
-    (should (eq 'list-value-link (get-text-property 0 'face text)))))
+  (list-mode-value-test--without-shorteners
+   (let* ((url (url-generic-parse-url "https://example.com/a?b=1"))
+          (text (list-value-text url)))
+     (should (equal "https://example.com/a?b=1" text))
+     (should (eq url (get-text-property 0 'list-value text)))
+     (should (eq 'list-value-link (get-text-property 0 'face text))))))
+
+(ert-deftest list-mode-value-url-shortens-with-buffer-url ()
+  "The URL text uses the buffer-url label and keeps the real URL."
+  (let ((url (url-generic-parse-url "https://example.com/a?b=1")))
+    (cl-letf (((symbol-function 'buffer-url-pretty-print)
+               (lambda (_url) "example.com")))
+      (let ((text (list-value-text url)))
+        (should (equal "example.com" text))
+        (should (eq url (get-text-property 0 'list-value text)))
+        (should (equal "https://example.com/a?b=1"
+                       (cdr (assq 'url (list-value-things url)))))))))
 
 (ert-deftest list-mode-value-url-things ()
   "A URL answers the `url' thing."
@@ -159,17 +179,58 @@
 
 (ert-deftest list-mode-value-path-text ()
   "The text of a path abbreviates the name and appends the position."
-  (let ((text (list-value-text (list-path-create :path "/tmp/a" :line 7
-                                                 :column 3))))
-    (should (equal "/tmp/a:7:3" text))
-    (should (list-path-p (get-text-property 0 'list-value text)))))
+  (list-mode-value-test--without-shorteners
+   (let ((text (list-value-text (list-path-create :path "/nonexistent/list-mode"
+                                                  :line 7 :column 3))))
+     (should (equal "/nonexistent/list-mode:7:3" text))
+     (should (list-path-p (get-text-property 0 'list-value text)))
+     (should (eq 'list-value-missing (get-text-property 0 'face text))))))
+
+(ert-deftest list-mode-value-path-shortens-with-tired ()
+  "The path text uses the tired rule and keeps the real path."
+  (list-mode-value-test--without-shorteners
+   (cl-letf (((symbol-function 'tired-shorten-path)
+              (lambda (path)
+                (if (string-match-p "nix/store" path) "store:thing" path))))
+     (let* ((path "/nix/store/abcdef-list-mode")
+            (text (list-value-text (list-path-create :path path))))
+       (should (equal "store:thing" text))
+       (should (equal path
+                      (list-path-path
+                       (get-text-property 0 'list-value text))))))))
 
 (ert-deftest list-mode-value-path-directory-face ()
-  "A directory value uses the directory face, which is defined here."
-  (let ((text (list-value-text (list-path-create :path "/tmp/"
-                                                 :kind 'directory))))
+  "A directory paints in the face that inherits the Dired one."
+  (let ((text (list-value-text (list-path-create
+                                :path temporary-file-directory))))
     (should (eq 'list-value-directory (get-text-property 0 'face text)))
     (should (facep 'list-value-directory))))
+
+(ert-deftest list-mode-value-path-file-face ()
+  "A file that exists keeps the face of its column."
+  (let ((file (make-temp-file "list-mode-value-test")))
+    (unwind-protect
+        (let ((text (list-value-text (list-path-create :path file))))
+          (should-not (get-text-property 0 'face text)))
+      (delete-file file))))
+
+(ert-deftest list-mode-value-path-missing-face ()
+  "A path that no file holds paints in the face that inherits error."
+  (let ((text (list-value-text (list-path-create
+                                :path "/nonexistent/list-mode"))))
+    (should (eq 'list-value-missing (get-text-property 0 'face text)))
+    (should (facep 'list-value-missing))))
+
+(ert-deftest list-mode-value-path-kind-skips-the-file-system ()
+  "An explicit kind answers without a stat."
+  (let ((text (list-value-text (list-path-create
+                                :path "/nonexistent/list-mode"
+                                :kind 'directory))))
+    (should (eq 'list-value-directory (get-text-property 0 'face text))))
+  (let ((text (list-value-text (list-path-create
+                                :path temporary-file-directory
+                                :kind 'missing))))
+    (should (eq 'list-value-missing (get-text-property 0 'face text)))))
 
 (ert-deftest list-mode-value-path-things ()
   "A path answers the `filename' thing."
