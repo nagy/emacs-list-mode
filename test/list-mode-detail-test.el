@@ -413,6 +413,37 @@ neither mechanism of `magit-section' carries a fold over."
                            (eq (overlay-get overlay 'font-lock-face)
                                'magit-section-highlight))
                          (overlays-in (point-min) (point-max))))))
+
+(ert-deftest list-mode-detail-keeps-the-faces-through-font-lock ()
+  "Every line carries both face properties, so font-lock keeps it painted."
+  (list-mode-detail-test--with-detail list-mode-detail-test--sample
+    (search-forward "Maintainers")
+    (beginning-of-line)
+    (should (eq 'magit-section-heading (get-text-property (point) 'face)))
+    (should (eq 'magit-section-heading
+                (get-text-property (point) 'font-lock-face)))
+    (goto-char (point-min))
+    (search-forward "Name")
+    (should (eq 'list-detail-label (get-text-property (1- (point)) 'face)))
+    (should (eq 'list-detail-label
+                (get-text-property (1- (point)) 'font-lock-face)))
+    (font-lock-ensure)
+    (goto-char (point-min))
+    (search-forward "Name")
+    (should (eq 'list-detail-label
+                (get-text-property (1- (point)) 'font-lock-face)))))
+
+(ert-deftest list-mode-detail-paints-heading-and-child-count ()
+  "`magit-insert-heading' paints the heading and its count."
+  (list-mode-detail-test--with-detail list-mode-detail-test--sample
+    (search-forward "Maintainers")
+    (beginning-of-line)
+    (should (eq 'magit-section-heading
+                (get-text-property (point) 'font-lock-face)))
+    (search-forward "(2)")
+    (should (eq 'magit-section-child-count
+                (get-text-property (1- (point)) 'font-lock-face)))))
+
 ;;; Entry points
 
 (ert-deftest list-mode-detail-show-opens-a-buffer ()

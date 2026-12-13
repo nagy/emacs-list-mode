@@ -155,8 +155,11 @@ the next, and the buffer holds none above its first line.
 `list-detail-keys`
 answers the display order, and `list-detail-map-p` is the strict
 container test.  A section is a `magit-section' section:
-`magit-insert-section` wraps its heading and its body, `content` names
-the line where the body starts, and `magit-section-mode` supplies `TAB`,
+`magit-insert-section` wraps its heading and its body,
+`magit-insert-heading` writes the heading and its count, paints them
+with `magit-section-heading` and `magit-section-child-count`, and sets
+`content` to the line where the body starts.  `magit-section-mode`
+supplies `TAB`,
 the mouse, `M-n` and `M-p`, `^` and the level commands.  The visibility
 cache of `magit-section` keys a fold by the key path of the section, so
 a reprint keeps it and the mode owns no fold table.
@@ -422,9 +425,13 @@ in both buffers.
   first line or below its last.
 - A fold belongs to `magit-section', never to this package.  The render
   wraps the detail map in one root section and every section in
-  `magit-insert-section`, and sets the `content` slot to a marker after
-  the heading, because that slot is where folding starts and a heading
-  that grows would leave an integer behind.  The mode derives
+  `magit-insert-section`, and calls `magit-insert-heading`, which
+  writes the heading with its count and sets the `content` slot to a
+  marker, because that slot is where folding starts and a heading that
+  grows would leave an integer behind.  The heading and its count paint
+  in `magit-section-heading` and `magit-section-child-count`, so a
+  theme styles them as it styles Magit, and the detail layer declares
+  no heading face of its own.  The mode derives
   `magit-section-mode`, so its keymap, mouse, motions and level commands
   reach the buffer, and the visibility cache of the library keeps a fold
   across a reprint by the key path.  The mode turns
@@ -433,6 +440,12 @@ in both buffers.
   faces of the values.  The render calls
   `magit-section-show` on the root after the print, because the cache
   restores the hidden state but no overlay.
+- The render gives every line both the `face` and the `font-lock-face`
+  property.  Font-lock unfontifies `face` when it runs, and
+  `font-lock-face` reaches the screen only then, because font-lock
+  aliases it; a buffer without font-lock displays `face` alone.
+  `magit-insert-heading` paints the heading and its count with
+  `font-lock-face`, so the render copies that line to `face` as well.
 - The mode clears the visibility cache and the root section, so a buffer
   that shows another row inherits no fold: with
   `magit-section-preserve-visibility' nil the insert copies the visibility

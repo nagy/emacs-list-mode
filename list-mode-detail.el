@@ -67,9 +67,11 @@
 ;;   and the next begins.  The buffer holds no blank line above its
 ;;   first line and none below its last.
 ;; - A section is a `magit-section' section.  `magit-insert-section'
-;;   wraps its heading and its body, `content' names the line where the
-;;   body starts, and `magit-section-mode' supplies the toggle on TAB,
-;;   the mouse, the section motions and the level commands.  The
+;;   wraps its heading and its body, `magit-insert-heading' writes the
+;;   heading with its count, paints them with `magit-section-heading'
+;;   and `magit-section-child-count', and sets `content' to the line
+;;   where the body starts.  `magit-section-mode' supplies the toggle on
+;;   TAB, the mouse, the section motions and the level commands.  The
 ;;   visibility cache of `magit-section' keys a fold by the key path of
 ;;   the section, so a reprint keeps it and the mode owns no fold table.
 ;;   `list-detail-render' finds the section that held point by its
@@ -77,6 +79,12 @@
 ;;   mode turns off `magit-section-highlight-current', because the
 ;;   highlight of the library paints a whole section with a background
 ;;   and covers the faces of the values.
+;; - The buffer paints through text properties.  Every line carries both
+;;   the `face' property and the `font-lock-face' property: font-lock
+;;   unfontifies `face' when it runs, and `font-lock-face' reaches the
+;;   screen only then, while a buffer without font-lock displays `face'
+;;   alone.  `magit-insert-heading' paints with `font-lock-face', so the
+;;   render copies its heading and its count to `face'.
 ;; - A value prints on one line.  The mode truncates a long line, as
 ;;   `magit-section-mode' does, and `visual-line-mode' wraps it when the
 ;;   reader asks; the renderer never fills, because a fill would break
@@ -106,11 +114,6 @@ as a list.  A section below a section indents to show the depth."
 (defface list-detail-label
   '((t :inherit font-lock-variable-name-face))
   "Face for the label of a detail field."
-  :group 'list)
-
-(defface list-detail-heading
-  '((t :inherit bold))
-  "Face for the heading of a detail section."
   :group 'list)
 
 (defvar-local list-detail-row nil
@@ -218,10 +221,30 @@ as \"Store path\"."
 
 ;;; Printing
 
+(defun list-detail--copy-face (start end property target)
+  "Copy the text between START and END under PROPERTY to TARGET."
+  (save-excursion
+    (goto-char start)
+    (while (< (point) end)
+      (let ((next (or (next-single-property-change (point) property nil end)
+                      end)))
+        (when-let* ((value (get-text-property (point) property)))
+          (put-text-property (point) next target value))
+        (goto-char next)))))
+
+(defun list-detail--keep-faces (start end)
+  "Give START..END both the `face' and the `font-lock-face' property.
+Font-lock unfontifies `face' and leaves `font-lock-face', while a
+buffer without font-lock displays `face' alone."
+  (list-detail--copy-face start end 'face 'font-lock-face)
+  (list-detail--copy-face start end 'font-lock-face 'face))
+
 (defun list-detail--insert-line (&rest parts)
   "Insert one line of PARTS, then a newline."
-  (apply #'insert parts)
-  (insert "\n"))
+  (let ((start (point)))
+    (apply #'insert parts)
+    (insert "\n")
+    (list-detail--keep-faces start (point))))
 
 (defun list-detail--insert-fields (map)
   "Insert MAP as field lines.
@@ -267,19 +290,17 @@ section of its own."
 PATH is the key path from the top map down to the section, and INDENT
 is the column that its heading and its items start at.  A blank line
 precedes the heading, unless the heading is the first line of the
-buffer.  The section folds through `magit-section'."
+buffer.  `magit-insert-heading' paints the heading and its count.  The
+section folds through `magit-section'."
   (unless (bobp)
     (insert "\n"))
-  (magit-insert-section section (magit-section path)
-    (let ((count (length (list-detail-keys map))))
-      (list-detail--insert-line
-       (make-string indent ?\s)
-       (propertize (concat (list-detail--key-text key)
-                           (if (> count 0)
-                               (format " (%d)" count)
-                             ""))
-                   'face 'list-detail-heading)))
-    (oset section content (point-marker))
+  (magit-insert-section (magit-section path)
+    (let ((count (length (list-detail-keys map)))
+          (heading (point)))
+      (magit-insert-heading (and (> count 0) count)
+                            (make-string indent ?\s)
+                            (list-detail--key-text key))
+      (list-detail--keep-faces heading (point)))
     (list-detail--insert-items map path indent)))
 
 (defun list-detail--name-root ()
@@ -302,7 +323,8 @@ read a nil section there."
 MAP defaults to the answer of `list-row-details', so a command that
 calls this function prints the answer of the moment.  Point returns
 to the heading of the section that held it, or to its line when it
-held none."
+held none.  The render keeps both face properties, so font-lock that
+unfontifies `face' leaves the text painted."
   (list-detail--check-row)
   (let* ((map (or map (list-row-details list-detail-row)))
          (inhibit-read-only t)
