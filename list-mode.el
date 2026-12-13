@@ -519,8 +519,10 @@ column's text, a predicate of two rows, or nil for a column without
 sorting.  A function receives rows, not the entries that
 `tabulated-list-format' documents, because the table sorts its tree
 of rows before it builds the entries.  PROPS may carry `:face', the
-face that paints every row of the column, and any property that
-`tabulated-list-format' reads, such as `:right-align'.")
+face that paints every row of the column, `:min-width', the
+narrowest width that a narrow window may shrink the column to, and
+any property that `tabulated-list-format' reads, such as
+`:right-align'.")
 
 (defvar-local list-mode-default-sort-key nil
   "Sort state that `list-mode-init' installs.
@@ -984,15 +986,18 @@ column.  `tabulated-list-init-header' puts the sort indicator after
 the label, but it leaves a label shorter than three characters
 alone when the column is not the last one.  The pad that follows the
 column is not part of its width, because the budget counts it on its
-own."
+own.  A `:min-width' in the props of COLUMN is a floor of its own,
+which the fit keeps even when the content of the other columns would
+shrink it."
   (declare (pure t) (side-effect-free t))
   (let* ((label (or (car-safe column) ""))
          (width (string-width label))
+         (declared (or (plist-get (nthcdr 3 column) :min-width) 0))
          (indicator (and sort-key
                          (equal (car-safe column) sort-key)
                          (or last (>= width 3))
                          2)))
-    (+ width (or indicator 0))))
+    (max declared (+ width (or indicator 0)))))
 
 (defun list-mode--shrink-wants (wants minimums total skip)
   "Return WANTS, never below MINIMUMS, after removing TOTAL characters.
@@ -1147,12 +1152,18 @@ compounds its own answer and a flexible column stays flexible."
 (defun list-mode--take-line (id)
   "Return the next printed line of ID and drop it from the queue.
 A key that names one row answers that row.  A key that a mode
-repeated answers a line per print, in display order."
+repeated answers a line per print, in display order.  A print that
+this library did not start, such as one from `tabulated-list-sort',
+empties the queue first, and the snapshot of the last render answers
+by key, so the printed lines keep the row and its key path."
   (when (hash-table-p list-mode--print-queue)
     (let ((queue (gethash id list-mode--print-queue)))
-      (when (consp queue)
-        (puthash id (cdr queue) list-mode--print-queue)
-        (car queue)))))
+      (if (consp queue)
+          (progn
+            (puthash id (cdr queue) list-mode--print-queue)
+            (car queue))
+        (and (hash-table-p list-mode--entry-by-key)
+             (gethash id list-mode--entry-by-key))))))
 
 (defun list-mode--print-entry (id columns)
   "Print the row of ID with COLUMNS and attach its row to the line.

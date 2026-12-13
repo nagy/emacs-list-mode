@@ -188,12 +188,14 @@ A consumer type needs one ~cl-defmethod~ next to its own ~cl-defstruct~, because
 - ~WIDTH~ is the width that the column asks for, which the fitting may shrink to its header when the window is narrow, and ~0~ makes the column take the space that the others leave.
 - ~SORTER~ is ~t~ for a text comparison of that column, a predicate of two rows, or ~nil~ for a column without sorting.
   A function receives rows, not the entries that ~tabulated-list-format~ documents, because the table sorts its tree before it builds the entries.
-- ~PROPS~ takes the properties of the list library, such as ~:right-align~ and ~:pad-right~, and ~:face~, the face that paints every row of the column.
+- ~PROPS~ takes the properties of the list library, such as ~:right-align~ and ~:pad-right~, and ~:face~, the face that paints every row of the column, and ~:min-width~, the narrowest width that a narrow window may shrink the column to.
 
 The columns fit the window on every print.
 The fitting measures the header and the printed cells, starts from the declared widths, gives a flexible column the space that is left, and shrinks the widest columns together when the total overflows.
 A flexible column keeps room for its widest cell, because the last column of the table is never truncated, so a table whose cells fit the window fits it whole.
 A resize refits the table.
+A column whose content is wide and whose label is short, such as a name column beside a long description, declares ~:min-width~ so that the fit keeps it open in a narrow window.
+A minimum that the window cannot hold wins over the budget, so keep the floors small.
 A manual widening through ~{~ or ~}~ is a width delta on top of the fitting, so it survives a resize and a flexible column stays flexible.
 Set the option ~list-mode-fit-columns~ to ~nil~ to keep the declared widths.
 

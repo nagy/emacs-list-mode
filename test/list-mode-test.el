@@ -106,6 +106,26 @@
       (should (equal (list (cons row 0)) (list-mode-visible-rows)))
       (should (equal '("a") (list-mode-key-path row))))))
 
+(ert-deftest list-mode-foreign-print-keeps-the-row ()
+  "A print that the library did not start still names the row."
+  (let ((row (list-mode-test-row "a" "alpha" :help-echo "go")))
+    (list-mode-test--with-table (list row)
+      (tabulated-list-print)
+      (goto-char (point-min))
+      (should (eq row (list-mode-row-at-point)))
+      (should (equal "a" (list-mode-key-at-point)))
+      (should (equal "go" (get-text-property (point) 'help-echo))))))
+
+(ert-deftest list-mode-tabulated-list-sort-keeps-the-rows ()
+  "`tabulated-list-sort' sorts the entries and keeps every row property."
+  (list-mode-test--with-table (list (list-mode-test-row "b" "beta")
+                                    (list-mode-test-row "a" "alpha"))
+    (tabulated-list-sort 0)
+    (goto-char (point-min))
+    (should (equal "a" (list-mode-key-at-point)))
+    (forward-line 1)
+    (should (equal "b" (list-mode-key-at-point)))))
+
 (ert-deftest list-mode-pads-a-short-cell-answer ()
   "A row that answers one cell prints the other columns empty."
   (let ((row (make-list-mode-test-tiny-row :key "t" :label "tiny")))
@@ -977,6 +997,23 @@ take, instead of reaching the selected window or signalling."
          (entries (list (list "a" ["alpha" "note"])))
          (fitted (list-mode--fit-columns format entries 40)))
     (should (equal '(10 29) (list-mode-test--fitted-widths fitted)))))
+
+(ert-deftest list-mode-min-width-keeps-a-column-open ()
+  "A narrow window shrinks a column to its declared minimum, not its header."
+  (let* ((format [("Name" 20 t :min-width 12) ("Note" 0 nil)])
+         (entries (list (list "a"
+                              ["alpha"
+                               "a long note that fills the flexible column"])))
+         (fitted (list-mode--fit-columns format entries 30)))
+    (should (equal 12 (nth 1 (aref fitted 0))))))
+
+(ert-deftest list-mode-min-width-yields-to-the-budget ()
+  "The fit keeps every minimum, even when they leave no room."
+  (let* ((format [("Name" 20 t :min-width 20) ("Note" 0 nil :min-width 30)])
+         (entries (list (list "a" ["alpha" "note"])))
+         (fitted (list-mode--fit-columns format entries 20))
+         (widths (list-mode-test--fitted-widths fitted)))
+    (should (equal '(20 30) widths))))
 
 (ert-deftest list-mode-fit-gives-the-remainder-to-the-last-column ()
   "The last column takes the space that is left when no column asks for it."

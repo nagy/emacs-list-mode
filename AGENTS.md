@@ -331,6 +331,8 @@ that `map-elt` refuses on a dead object.
   cell is a floor that the other columns give way to down to their own
   header floors.  `tabulated-list-print-col` never truncates the last
   column, so a fit that skipped its cells printed past the window edge.
+  A column with a wide content and a short label declares `:min-width`,
+  or the fit shrinks it to the few characters of its header.
 - The resize hook skips a table whose columns the mode did not install
   yet, and it passes its own window to the reprint.  A fit that reads
   the selected window instead overflows the window that changed.
