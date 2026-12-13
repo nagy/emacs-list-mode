@@ -93,7 +93,11 @@ the render, and a run keeps the face it names.
 the printer attaches the row, its parent, its depth and its key path to
 the whole line.  A command at point reads those properties and never
 rebuilds the tree, and a region walks the same properties from point and
-mark line by line.
+mark line by line.  `list-mode-goto-key-path' walks them the other way:
+it expands the rows above a key path and moves point to the line of the
+deepest key, so a bookmark record or another mode opens the row that it
+names.  It answers nil while a fetch above the target still loads, and
+the caller retries when the answer arrives.
 
 ### Staleness
 

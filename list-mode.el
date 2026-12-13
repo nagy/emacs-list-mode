@@ -1604,6 +1604,29 @@ that no expansion loaded stays invisible to it."
                        key (list-row-child-rows row)))))))
     found))
 
+(defun list-mode-goto-key-path (path)
+  "Move point to the printed row of the key path PATH.
+PATH is a list of row keys from a top-level row down to the row, as
+`list-mode-key-path-at-point' answers.  The rows above the target
+expand, so the line prints whenever its data is loaded.  Return
+non-nil when the table printed the line, and nil otherwise: a row
+above the target whose child rows still load answers with the
+placeholder line, and the caller retries once its answer arrived.
+A key path of one key moves point and expands nothing."
+  (unless (derived-mode-p 'list-mode)
+    (user-error "The current buffer is not a list-mode buffer"))
+  (unless (consp path)
+    (user-error "A key path names at least one row"))
+  (let ((expanded nil))
+    (dotimes (index (1- (length path)))
+      (when-let* ((row (list-mode-find-row (nth index path))))
+        (unless (list-row-expanded row)
+          (list-mode--set-expanded row t)
+          (setq expanded t))))
+    (when expanded
+      (list-mode-reprint))
+    (list-mode--goto-path path)))
+
 ;;; Region
 
 (defun list-mode-region-rows ()

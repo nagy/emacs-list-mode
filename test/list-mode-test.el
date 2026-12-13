@@ -908,6 +908,46 @@ take, instead of reaching the selected window or signalling."
       (delete-other-windows)
       (kill-buffer target))))
 
+(ert-deftest list-mode-goto-key-path-expands-the-rows-above ()
+  "A path reaches a child row and leaves its parent expanded."
+  (let* ((child (list-mode-test-row "a1" "one"))
+         (row (list-mode-test-row "a" "alpha" :kids (list child))))
+    (list-mode-test--with-table (list row (list-mode-test-row "b" "beta"))
+      (should (list-mode-goto-key-path '("a" "a1")))
+      (should (equal "a1" (list-mode-key-at-point)))
+      (should (list-row-expanded row))
+      (should (equal '("a" "a1" "b") (list-mode-test--visible-keys))))))
+
+(ert-deftest list-mode-goto-key-path-of-one-key-moves-point ()
+  "A path of one key expands nothing and answers its top-level row."
+  (let* ((child (list-mode-test-row "a1" "one"))
+         (row (list-mode-test-row "a" "alpha" :kids (list child))))
+    (list-mode-test--with-table (list row (list-mode-test-row "b" "beta"))
+      (should (list-mode-goto-key-path '("b")))
+      (should (equal "b" (list-mode-key-at-point)))
+      (should-not (list-row-expanded row)))))
+
+(ert-deftest list-mode-goto-key-path-waits-for-a-loading-row ()
+  "A row below a running fetch answers nil until its answer arrives."
+  (let ((row (list-mode-test-row "s" "slow" :slow t)))
+    (list-mode-test--with-table (list row)
+      (should-not (list-mode-goto-key-path '("s" "s1")))
+      (should (list-row-expanded row))
+      (should (equal '("s" (:pending "s"))
+                     (list-mode-test--visible-keys)))
+      (list-mode-set-children row (list (list-mode-test-row "s1" "one")))
+      (should (list-mode-goto-key-path '("s" "s1")))
+      (should (equal "s1" (list-mode-key-at-point))))))
+
+(ert-deftest list-mode-goto-key-path-keeps-the-line-across-a-reprint ()
+  "A reprint keeps point on the row that the path names."
+  (let* ((child (list-mode-test-row "a1" "one"))
+         (row (list-mode-test-row "a" "alpha" :kids (list child))))
+    (list-mode-test--with-table (list row)
+      (list-mode-goto-key-path '("a" "a1"))
+      (list-mode-reprint)
+      (should (equal "a1" (list-mode-key-at-point))))))
+
 ;;; Region
 
 (ert-deftest list-mode-region-rows-reads-every-covered-row ()
