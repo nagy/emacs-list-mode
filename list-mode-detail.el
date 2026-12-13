@@ -62,6 +62,10 @@
 ;;   section align within that section, because a section names its
 ;;   own items.  A nil value in a section prints the key alone, so a
 ;;   group of names needs no second shape.
+;; - A section heading starts on a blank line, as the sections of a
+;;   magit status buffer do, so a reader sees where one section ends
+;;   and the next begins.  The buffer holds no blank line above its
+;;   first line and none below its last.
 ;; - A fold is an overlay over the body of a section, with an
 ;;   `invisible' property that `buffer-invisibility-spec' hides, and
 ;;   the state is a hash table of the key path of the section, so a
@@ -271,8 +275,11 @@ section of its own."
 (defun list-detail--insert-section (key map path indent)
   "Insert the section of KEY in MAP, at PATH and INDENT.
 PATH is the key path from the top map down to the section, and INDENT
-is the column that its heading and its items start at.  The record of
-its positions tells a fold where its body is."
+is the column that its heading and its items start at.  A blank line
+precedes the heading, unless the heading is the first line of the
+buffer.  The record of its positions tells a fold where its body is."
+  (unless (bobp)
+    (insert "\n"))
   (let ((heading (point))
         (count (length (list-detail-keys map))))
     (list-detail--insert-line

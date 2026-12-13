@@ -143,6 +143,7 @@ The shape of the buffer follows the type of each value, so a mode declares no fi
 A value that is a container map prints as a section, with a heading that names the key and counts its entries, and an entry whose value is ~nil~ prints its key alone.
 Any other value prints as a field line, with the label padded in one column across the whole buffer, and a sequence joins its rendered elements.
 A hash table keeps no order, so its keys print sorted; an alist and a plist keep the order in which they were written.
+A section starts on a blank line, as the sections of a magit status buffer do, and the buffer holds no blank line above its first line.
 
 ~TAB~ folds a section, ~g~ prints the details again from the row, ~RET~ opens the value at point, and ~w~ copies the value at point, or the line when the value is plain text.
 A mode hands over the value itself, and the type layer renders it:

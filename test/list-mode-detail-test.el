@@ -108,9 +108,11 @@ Point starts at the beginning of the buffer."
   (list-mode-detail-test--with-detail list-mode-detail-test--sample
     (should (equal (concat "Name:    example\n"
                            "Version: 1.0\n"
+                           "\n"
                            "Maintainers (2)\n"
                            "Alice\n"
                            "Bob\n"
+                           "\n"
                            "Build Inputs (2)\n"
                            "libfoo a\n"
                            "libbar b\n")
@@ -131,6 +133,7 @@ Point starts at the beginning of the buffer."
     (should (equal (concat "Group (2)\n"
                            "x   1\n"
                            "yyy 2\n"
+                           "\n"
                            "Next (1)\n"
                            "a 3\n")
                    (list-mode-detail-test--text)))))
@@ -139,7 +142,7 @@ Point starts at the beginning of the buffer."
   "A section within a section indents by `list-detail-indent'."
   (list-mode-detail-test--with-detail
       '(("Outer" . (("Inner" . (("x" . "1"))))))
-    (should (equal "Outer (1)\n  Inner (1)\n  x 1\n"
+    (should (equal "Outer (1)\n\n  Inner (1)\n  x 1\n"
                    (list-mode-detail-test--text)))))
 
 (ert-deftest list-mode-detail-prints-an-empty-section ()

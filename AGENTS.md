@@ -145,7 +145,10 @@ shape from the type of each value: a container map is a section whose
 heading names the key and the count, a sequence joins its rendered
 elements, and any other value is a field line.  A nil value in a section
 prints its key alone, the labels of the top map share one column, and
-the keys of the items of a section align within it.  `list-detail-keys`
+the keys of the items of a section align within it.  A section heading
+starts on a blank line, as one section of a magit status buffer follows
+the next, and the buffer holds none above its first line.
+`list-detail-keys`
 answers the display order, and `list-detail-map-p` is the strict
 container test.  A fold is an overlay over the body of a section, its
 state is a hash table of the key path, and `TAB` toggles it.
@@ -399,7 +402,9 @@ the folds of the detail layer.
   and the keys of the items of a section align within that section.
   A section of the top map is flush; a section within a section indents
   by `list-detail-indent`.  The alignment counts the display width, so
-  a key of wide characters lines up with an ASCII one.
+  a key of wide characters lines up with an ASCII one.  A section
+  heading starts on a blank line, and a buffer holds none above its
+  first line or below its last.
 - A fold is an overlay with an `invisible` property that
   `buffer-invisibility-spec` hides, keyed by the key path of the section,
   so a reprint keeps the fold.  The render records the heading position
