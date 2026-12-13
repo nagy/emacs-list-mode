@@ -477,6 +477,7 @@ A command of the evil layer carries ~:exclude-newline~, because the expanded ran
 
 The face ~list-row-placeholder~ colors the row that stands in while child rows load.
 The value layer paints ~list-value-link~, ~list-value-directory~, ~list-value-missing~ and ~list-value-time~, the detail buffer paints ~list-detail-label~, and the heading of a detail section and its count paint in ~magit-section-heading~ and ~magit-section-child-count~.
+~list-value-time~ inherits ~marginalia-date~, so a timestamp takes the face of a Marginalia date when Marginalia is loaded.
 
 * Evil layer
 

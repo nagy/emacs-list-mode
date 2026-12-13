@@ -622,3 +622,4 @@ no `map-extras` input, so verify both by hand with
 | `ts` | optional | Only `list-mode-ts.el` needs it, and the package headers keep it out. |
 | buffer-url | optional | `buffer-url-pretty-print` shortens the text of a URL value. |
 | tired | optional | `tired-shorten-path` shortens the text of a path value. |
+| marginalia | optional | `list-value-time` inherits the `marginalia-date` face, so a timestamp takes the face of a Marginalia date; a session without it paints the time in the default face. |

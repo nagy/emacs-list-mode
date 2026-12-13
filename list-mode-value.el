@@ -98,8 +98,10 @@
 
 
 (defface list-value-time
-  '((t :inherit font-lock-constant-face))
-  "Face for the text of a timestamp value."
+  '((t :inherit marginalia-date))
+  "Face for the text of a timestamp value.
+It inherits `marginalia-date', so a timestamp takes the face of a
+Marginalia date when that package is loaded."
   :group 'list)
 
 (defface list-value-directory
