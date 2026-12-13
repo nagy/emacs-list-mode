@@ -55,6 +55,16 @@ An entry of the `cell-faces` slot of a row: a column name and the face that pain
 A cell face wins over the `:face` that the column declares for every row of the column.
 _Avoid_: Cell style, cell property
 
+**Mouse face**:
+The face that `list-row-mouse-face` answers for the first cell of a printed row.
+The printer puts it on the text of that cell alone, so the pointer marks the cell that names the row.
+_Avoid_: Hover face, row highlight
+
+**Row help**:
+The text that `list-row-help-echo` answers for the printed line of a row.
+The printer puts it on the whole line, and it wins over the `COLUMN: cell` help that `tabulated-list-print-col` puts on each cell.
+_Avoid_: Tooltip, echo text
+
 **Column**:
 One entry of the column vector of a table: a name, a least width, a sorter and optional properties.
 A width of 0 makes the column take the space that the others leave.

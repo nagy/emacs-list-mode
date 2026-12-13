@@ -49,6 +49,8 @@ method calls after it records the key."
   kids
   slow
   stale
+  help-echo
+  mouse-face
   opener)
 
 (cl-defmethod list-row-cells ((row list-mode-test-row) _columns)
@@ -76,6 +78,14 @@ method calls after it records the key."
   "Return non-nil when the fixture row ROW went stale."
   (list-mode-test-row-stale row))
 
+(cl-defmethod list-row-help-echo ((row list-mode-test-row))
+  "Return the help text that the fixture row ROW carries."
+  (list-mode-test-row-help-echo row))
+
+(cl-defmethod list-row-mouse-face ((row list-mode-test-row))
+  "Return the mouse face that the fixture row ROW carries."
+  (list-mode-test-row-mouse-face row))
+
 (cl-defstruct (list-mode-test-tiny-row (:include list-row))
   "Row of the fixture table that defines a single cell."
   label)
@@ -86,9 +96,9 @@ method calls after it records the key."
 
 (defun list-mode-test-row (key name &rest properties)
   "Return a fixture row of KEY and NAME.
-PROPERTIES is a plist of :size, :note, :kids, :slow, :stale and
-:opener.  The row is expandable when it holds child rows or a slow
-fetch."
+PROPERTIES is a plist of :size, :note, :kids, :slow, :stale,
+:help-echo, :mouse-face and :opener.  The row is expandable when it
+holds child rows or a slow fetch."
   (let* ((slow (plist-get properties :slow))
          (kids (plist-get properties :kids))
          (row (list-mode-test-row-create
@@ -99,6 +109,8 @@ fetch."
                :kids kids
                :slow slow
                :stale (plist-get properties :stale)
+               :help-echo (plist-get properties :help-echo)
+               :mouse-face (plist-get properties :mouse-face)
                :opener (plist-get properties :opener))))
     (setf (list-row-expandable row) (and (or kids slow) t))
     row))

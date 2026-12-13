@@ -107,6 +107,20 @@ The base paints a string cell and a cons of text and button properties, and it l
 The fitting and the text sorter read the text of a cell alone, so a text property changes neither a width nor an order.
 A declaration that names no column or no face warns once per table, so a typo never leaves the table silently plain.
 
+A row also declares the mouse help of its line.
+~list-row-help-echo~ answers the text that the whole line shows, and ~list-row-mouse-face~ answers the face that marks the first cell, the one that names the row.
+The printer attaches both, so a mode that wants them needs no ~tabulated-list-printer~ of its own, which would erase the row properties that every command reads.
+
+#+begin_src emacs-lisp
+(cl-defmethod list-row-help-echo ((row bug-row))
+  "Return the help text of the line of ROW."
+  "RET: open the bug, o: open it in another window")
+
+(cl-defmethod list-row-mouse-face ((row bug-row))
+  "Return the face that marks the name cell of ROW."
+  'highlight)
+#+end_src
+
 * Columns
 
 ~list-mode-columns~ is a vector in the shape of ~tabulated-list-format~: one ~(NAME WIDTH SORTER . PROPS)~ list per column.

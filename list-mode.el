@@ -100,6 +100,12 @@
 ;; reaches the object without a lookup table, and the parent row and
 ;; the key path ride along for a bookmark record or an export.
 ;;
+;; A row declares the mouse help that its line carries:
+;; `list-row-help-echo' paints the text of the whole line and
+;; `list-row-mouse-face' paints the cell that names the row, so a
+;; mode never replaces `tabulated-list-printer' to add them, which
+;; would erase the row properties that every command reads.
+;;
 ;; The other-window visit binds `display-buffer-overriding-action'
 ;; and never reaches into the visit action: the action owns what the
 ;; row opens, so only a buffer that it shows through `display-buffer'
@@ -360,6 +366,24 @@ own answers nothing, and the base never writes the answer."
 (cl-defmethod list-row-cell-faces ((row list-row))
   "Return the cell faces of the row struct ROW."
   (list-row--cell-faces row))
+
+(cl-defgeneric list-row-help-echo (row)
+  "Return the help text of the printed line of ROW, or nil.
+The base puts the answer on the whole line, the indentation and the
+newline included, and it wins over the ``COLUMN: cell'' text that
+`tabulated-list-print-col' puts on each cell.  A row that explains
+nothing answers nil, and the line then keeps the cell help."
+  (ignore row)
+  nil)
+
+(cl-defgeneric list-row-mouse-face (row)
+  "Return the face that highlights the first cell of ROW, or nil.
+The base puts the face on the text of that cell alone, so a pointer
+over the row marks the cell that names it and not the columns after
+it.  The indentation of a child row stays plain.  A row that marks
+no cell answers nil."
+  (ignore row)
+  nil)
 
 (cl-defstruct (list-row-placeholder (:include list-row)
                                     (:constructor list-row-placeholder-create))
@@ -1112,11 +1136,34 @@ newline, so a command at the end of a line still finds the row."
         (entry (list-mode--take-line id)))
     (tabulated-list-print-entry id columns)
     (when entry
-      (add-text-properties start (point)
-                           (list 'list-mode-row (nth 0 entry)
-                                 'list-mode-depth (nth 1 entry)
-                                 'list-mode-parent (nth 2 entry)
-                                 'list-mode-key-path (nth 3 entry))))))
+      (let ((row (nth 0 entry)))
+        (add-text-properties start (point)
+                             (list 'list-mode-row row
+                                   'list-mode-depth (nth 1 entry)
+                                   'list-mode-parent (nth 2 entry)
+                                   'list-mode-key-path (nth 3 entry)))
+        (when-let* ((help (list-row-help-echo row)))
+          (add-text-properties start (point) (list 'help-echo help)))
+        (list-mode--mark-mouse-face row (nth 1 entry) start)))))
+
+(defun list-mode--mark-mouse-face (row depth start)
+  "Highlight the first cell of ROW printed at DEPTH from START.
+The face comes from `list-row-mouse-face', and the span is the text
+of the cell alone: the padding, the indentation of DEPTH and the
+padding after the column stay plain.  A truncated cell keeps its
+printed width, because the span stops at the end of its column."
+  (when-let* ((face (list-row-mouse-face row)))
+    (let* ((padding (max tabulated-list-padding 0))
+           (indent (make-string (max 0 (* list-mode-indent depth)) ?\s))
+           (printed (+ start padding))
+           (beg (+ printed (length indent)))
+           (text (list-mode--cell-text (aref (list-mode--raw-cells row) 0)))
+           (column-end (or (next-single-property-change
+                            printed 'tabulated-list-column-name)
+                           (point)))
+           (end (min (+ beg (length text)) column-end (point))))
+      (when (< beg end)
+        (add-text-properties beg end (list 'mouse-face face))))))
 
 (defun list-mode--path-of (row)
   "Return the key path that the current table prints ROW at, or nil."
@@ -1294,7 +1341,9 @@ mode's own also answers the state generics, `list-row-key',
 `list-row-expanded', `list-row-expandable', `list-row-child-rows'
 and `list-row-cell-faces'.  The table reads the key and the faces
 and sets the three between them.  A row type that paints no cell
-of its own leaves `list-row-cell-faces' at nil.
+of its own leaves `list-row-cell-faces' at nil, and one that adds
+no mouse help leaves `list-row-help-echo' and `list-row-mouse-face'
+at nil.
 
 \\{list-mode-map}"
   :group 'list

@@ -188,6 +188,16 @@ that `map-elt` refuses on a dead object.
 - The line properties cover the newline, not `1- (point)`.  A refresh
   restores point with `move-to-column`, which clamps to the end of a
   shortened line, and a command there must still find the row.
+- A row declares its mouse help through two generics, and the printer
+  attaches both: `list-row-help-echo` paints the whole line, the
+  newline included, and wins over the `COLUMN: cell` help that
+  `tabulated-list-print-col` puts on each cell, and
+  `list-row-mouse-face` paints the cell that names the row.  A mode
+  therefore never replaces `tabulated-list-printer`, which would erase
+  the row properties that every command reads.  The mouse span counts
+  characters and not columns, skips the padding and the indentation,
+  and stops at the end of its column, because `tabulated-list-print-col`
+  truncates a long cell and the span would reach into the next one.
 - A region takes its far end from the larger of point and mark.  A
   linewise evil range puts that end on the line below the selection
   until a command's `:exclude-newline' pulls it back onto the last

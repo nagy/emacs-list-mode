@@ -228,6 +228,66 @@
       (should (equal "go" (get-text-property (1- (point)) 'help-echo)))
       (should (button-at (1- (point)))))))
 
+(ert-deftest list-mode-answers-no-mouse-help-by-default ()
+  "A row type without a mouse declaration answers nothing."
+  (let ((row (make-list-mode-test-tiny-row :key "t" :label "tiny")))
+    (should-not (list-row-help-echo row))
+    (should-not (list-row-mouse-face row))))
+
+(ert-deftest list-mode-prints-row-help-echo-on-the-whole-line ()
+  "The help of a row covers its line and wins over the cell help."
+  (let ((row (list-mode-test-row "a" "alpha" :help-echo "open it")))
+    (list-mode-test--with-table (list row)
+      (should (equal "open it" (get-text-property (point-min) 'help-echo)))
+      (should (equal "open it" (get-text-property (1- (point-max))
+                                                  'help-echo))))))
+
+(ert-deftest list-mode-prints-row-mouse-face-on-the-name-cell ()
+  "The mouse face covers the name and stops before the next column."
+  (let ((row (list-mode-test-row "a" "alpha" :mouse-face 'highlight)))
+    (list-mode-test--with-table (list row)
+      (let ((beg (point-min))
+            (end (+ (point-min) (length "alpha"))))
+        (should (eq 'highlight (get-text-property beg 'mouse-face)))
+        (should (eq 'highlight (get-text-property (1- end) 'mouse-face)))
+        (should-not (get-text-property end 'mouse-face))))))
+
+(ert-deftest list-mode-mouse-face-covers-a-wide-name ()
+  "The span of the mouse face counts characters, not display columns."
+  (let ((row (list-mode-test-row "a" "日本" :mouse-face 'highlight)))
+    (list-mode-test--with-table (list row)
+      (let ((beg (point-min))
+            (end (+ (point-min) (length "日本"))))
+        (should (eq 'highlight (get-text-property beg 'mouse-face)))
+        (should (eq 'highlight (get-text-property (1- end) 'mouse-face)))
+        (should-not (get-text-property end 'mouse-face))))))
+
+(ert-deftest list-mode-mouse-face-skips-the-indentation ()
+  "A child row marks its name and never its indentation."
+  (let* ((child (list-mode-test-row "b" "kid" :mouse-face 'highlight))
+         (parent (list-mode-test-row "a" "root" :kids (list child))))
+    (setf (list-row-expanded parent) t)
+    (list-mode-test--with-table (list parent)
+      (list-mode-test--goto-row "b")
+      (let ((indent-end (+ (line-beginning-position) list-mode-indent)))
+        (should-not (get-text-property (line-beginning-position) 'mouse-face))
+        (should-not (get-text-property (1- indent-end) 'mouse-face))
+        (should (eq 'highlight (get-text-property indent-end 'mouse-face)))))))
+
+(ert-deftest list-mode-mouse-face-stops-at-a-truncated-column ()
+  "A name that the fit truncated marks no cell of the next column."
+  (with-temp-buffer
+    (list-mode-test-mode)
+    (setq-local list-mode-columns [("Name" 4 t) ("Size" 6 t) ("Note" 0 nil)])
+    (list-mode-init)
+    (list-mode-set-rows
+     (list (list-mode-test-row "a" "alphabetical" :size 7
+                               :mouse-face 'highlight)))
+    (goto-char (point-min))
+    (search-forward "7")
+    (should-not (get-text-property (point) 'mouse-face))
+    (should-not (get-text-property (1- (point)) 'mouse-face))))
+
 (ert-deftest list-mode-warns-about-a-cell-face-that-names-no-column ()
   "A face declaration that paints nothing is reported once per table."
   (let ((row (list-mode-test-row "a" "alpha"))
