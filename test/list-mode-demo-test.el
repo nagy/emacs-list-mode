@@ -350,11 +350,17 @@
   "The alpha details carry a URL, the paths, the sections and the tags."
   (let* ((row (list-mode-demo-test--showcase "alpha"))
          (details (list-row-details row))
+         (name (cdr (assoc "Name" details)))
+         (status (cdr (assoc "Status" details)))
          (homepage (cdr (assoc "Homepage" details)))
          (paths (cdr (assoc "Paths" details)))
          (contributors (cdr (assoc "Contributors" details)))
          (releases (cdr (assoc "Releases" details)))
          (tags (cdr (assoc "Tags" details))))
+    (should (equal "alpha" (substring-no-properties name)))
+    (should (eq 'list-demo-project (get-text-property 0 'face name)))
+    (should (equal "active" (substring-no-properties status)))
+    (should (eq 'list-demo-active (get-text-property 0 'face status)))
     (should (eq 'url (type-of homepage)))
     (should (eq 'list-value-link
                 (get-text-property 0 'face (list-value-text homepage))))
@@ -373,7 +379,8 @@
                                     (cdr (assoc "Missing" paths))))))
     (should (list-detail-map-p contributors))
     (should (list-detail-map-p releases))
-    (should (seqp tags))
+    (should (equal "web · demo" (substring-no-properties tags)))
+    (should (eq 'list-demo-tag (get-text-property 0 'face tags)))
     (should-not (list-detail-map-p tags))))
 
 (ert-deftest list-mode-demo-showcase-visits-the-details ()
@@ -389,7 +396,14 @@
           (with-current-buffer shown
             (should (derived-mode-p 'list-detail-mode))
             (goto-char (point-min))
-            (should (looking-at-p "Name: +alpha"))))
+            (should (looking-at-p "Name: +alpha"))
+            (search-forward "active")
+            (should (eq 'list-demo-active
+                        (get-text-property (1- (point)) 'face)))
+            (goto-char (point-min))
+            (search-forward "web · demo")
+            (should (eq 'list-demo-tag
+                        (get-text-property (1- (point)) 'face)))))
       (when (buffer-live-p shown)
         (kill-buffer shown)))))
 

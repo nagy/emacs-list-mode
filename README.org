@@ -167,7 +167,7 @@ A mode hands over the value itself, and the type layer renders it:
 #+end_src
 
 ~list-value-text~ keeps the value under the ~list-value~ text property, so a shortened label still browses the real URL and opens the real file.
-A directory paints in ~list-value-directory~, a file that exists keeps the face of its column, and a missing path paints in ~list-value-missing~; the two faces inherit ~dired-directory~ and ~error~.
+A directory paints in ~list-value-directory~, a file that exists keeps the face of its column, and a missing path paints in ~list-value-missing~; the directory face inherits ~dired-directory~, and the ~font-lock-function-name-face~ that its parent inherits while Dired is not loaded, and the missing face inherits ~error~.
 A table sets the ~url~ and ~filename~ providers of ~thing-at-point~, so ~thing-at-point~, ~browse-url-at-point~ and every command built on them read the value at point, in a detail buffer and in a table cell alike.
 The map row renders its cells through the value layer.
 A JSON row keeps its own cell formatter, because a JSON array or object needs its JSON text, and its detail buffer still renders the parsed values through the value layer.
@@ -345,6 +345,7 @@ The demo answers ~list-row-stale-p~ with ~frame-live-p~, ~window-live-p~ and ~bu
 Its four sample projects sort by name, by version and by size, and the columns paint a face, the rows paint the face of their status cell, and the Tags cell is a list of ~list-cell~ runs.
 ~TAB~ expands alpha at once and delta after a moment, gamma is stale, so the table dims it and refuses to expand it, and ~RET~ opens the detail buffer of a row.
 That buffer carries a typed URL, typed paths and timestamp values, with sections that count their entries, folds and the value actions of the detail layer.
+Name, Status and Tags carry the same faces in both buffers, because the row builds them with the same helpers, while the face of the Name column reaches the table alone.
 A timestamp paints as a time when ~ts~ is loaded, and stays the plain string otherwise.
 
 * Expansion

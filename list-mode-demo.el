@@ -84,6 +84,10 @@
 ;;   sorters.  The child rows of a project are releases of their own,
 ;;   and a release entry holds no tags, homepage, contributors, paths
 ;;   or releases, so one detail builder serves both with no flag.
+;; - The detail map paints a value with the same helper that the table
+;;   paints, so Name, Status and Tags look the same in both buffers.
+;;   The detail buffer renders values and reads no column, so the
+;;   `:face' of a column reaches the table alone.
 ;; - The slow project starts one timer from `list-row-children' and
 ;;   answers :pending, so the base prints the placeholder row until
 ;;   `list-mode-set-children' delivers the releases.  A row that
@@ -368,6 +372,16 @@ the project whose child rows arrive from a timer."
       (setq parts (append parts (list tag 'list-demo-tag))))
     (apply #'list-cell parts)))
 
+(defun list-demo-showcase--name-cell (name)
+  "Return NAME as a cell that carries the face of its column."
+  (when name
+    (list-cell name 'list-demo-project)))
+
+(defun list-demo-showcase--status-cell (status)
+  "Return STATUS as a cell that carries the face of its row."
+  (when status
+    (list-cell status (list-demo-showcase--status-face status))))
+
 (cl-defmethod list-row-cells ((row list-demo-showcase-row) _columns)
   "Return the cells of the showcase row ROW."
   (let ((entry (list-demo-showcase-row-entry row)))
@@ -413,14 +427,18 @@ project and one of its releases."
     (cl-flet ((add (label value)
                 (when value
                   (push (cons label value) details))))
-      (add "Name" (list-demo-entry-name entry))
+      (add "Name" (list-demo-showcase--name-cell
+                   (list-demo-entry-name entry)))
       (add "Version" (list-demo-entry-version entry))
       (add "Size" (when-let* ((size (list-demo-entry-size entry)))
                     (number-to-string size)))
-      (add "Status" (list-demo-entry-status entry))
+      (add "Status" (list-demo-showcase--status-cell
+                     (list-demo-entry-status entry)))
       (add "Homepage" (list-demo-entry-homepage entry))
       (add "Updated" (list-demo-entry-updated entry))
-      (add "Tags" (list-demo-entry-tags entry))
+      (add "Tags" (when (list-demo-entry-tags entry)
+                    (list-demo-showcase--tags-cell
+                     (list-demo-entry-tags entry))))
       (add "Description" (list-demo-entry-description entry))
       (add "Contributors"
            (mapcar (lambda (name) (cons name nil))

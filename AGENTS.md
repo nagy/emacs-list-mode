@@ -215,7 +215,9 @@ lets `list-mode-set-children` deliver the rows.  The table declares a
 face per column, a status face per row, a `list-cell` run per tag and
 the mouse help of a row.  Its `list-row-visit` opens the detail buffer,
 so `RET` and `o` reach the typed values, the sections, the counts and
-the folds of the detail layer.
+the folds of the detail layer.  The detail map builds Name, Status and
+Tags through the same helpers as the cells, so a value looks the same
+in both buffers.
 
 ## Rules
 
@@ -426,13 +428,20 @@ the folds of the detail layer.
 - A path asks the file system for its kind when the record holds none,
   so a store path that no build reached paints `list-value-missing` and
   a directory paints `list-value-directory`, which inherits
-  `dired-directory` because Dired need not be loaded.  A file that
+  `dired-directory` and the `font-lock-function-name-face` under it, so
+  a directory paints as Dired paints it before Dired loads.  A file that
   exists keeps the face of its column, as the reader's tooling paints
   it.  A caller that stats once sets `kind` and pays no stat at print.
 - A display text may shorten: `buffer-url-pretty-print` for a URL and
   `tired-shorten-path` for a path, each guarded with `fboundp`.  The
   `list-value` property keeps the real value, so a shortened label
   still browses the real URL and opens the real file.
+- The showcase paints Name, Status and Tags in the table and in the
+detail buffer alike, because both read the same helper: the column
+carries the face of Name, `list-row-cell-faces` the face of Status,
+and `list-cell` the runs of Tags, and the detail map prints those
+same cells.  A column `:face` reaches the table alone, because the
+detail buffer renders values and reads no column.
 - A table of live objects refreshes through `list-mode-reprint`.  Two map
   rows that wrap the same object compare `equal`, so
   `list-mode-set-rows` finds no change in a list of them.  A live tree

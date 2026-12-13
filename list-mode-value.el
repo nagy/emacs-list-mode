@@ -103,11 +103,13 @@
   :group 'list)
 
 (defface list-value-directory
-  '((t :inherit dired-directory))
+  '((t :inherit (dired-directory font-lock-function-name-face)))
   "Face for the text of a directory value.
-The layer defines the face here, so it paints a directory even in an
-Emacs that has not loaded Dired yet.  A file that exists keeps the
-face of its column, and a missing path paints `list-value-missing'."
+The layer defines the face here, and it falls back to the parent of
+`dired-directory' for an Emacs that has not loaded Dired yet, so a
+directory paints as Dired paints it either way.  A file that exists
+keeps the face of its column, and a missing path paints
+`list-value-missing'."
   :group 'list)
 
 (defface list-value-missing
