@@ -151,7 +151,10 @@ the next, and the buffer holds none above its first line.
 `list-detail-keys`
 answers the display order, and `list-detail-map-p` is the strict
 container test.  A fold is an overlay over the body of a section, its
-state is a hash table of the key path, and `TAB` toggles it.
+state is a hash table of the key path, and `TAB` toggles it.  `n` and
+`p` move to the next and the previous line, as the keys that
+`tabulated-list-mode` gives a table, and evil keeps `j`, `k` and `n`
+for its own motions in the normal state.
 
 ### Optional layer
 

@@ -146,6 +146,7 @@ A hash table keeps no order, so its keys print sorted; an alist and a plist keep
 A section starts on a blank line, as the sections of a magit status buffer do, and the buffer holds no blank line above its first line.
 
 ~TAB~ folds a section, ~g~ prints the details again from the row, ~RET~ opens the value at point, and ~w~ copies the value at point, or the line when the value is plain text.
+~n~ and ~p~ move to the next and the previous line, the same keys that a table inherits from ~tabulated-list-mode~; under evil the normal-state ~j~ and ~k~ move the same way, and ~n~ keeps its search repeat.
 A mode hands over the value itself, and the type layer renders it:
 
 | Type                   | Text                                           | Action and things             |

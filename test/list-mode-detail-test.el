@@ -207,6 +207,14 @@ Point starts at the beginning of the buffer."
 
 ;;; Folding
 
+(ert-deftest list-mode-detail-binds-line-motion ()
+  "`n' and `p' move to the next and the previous line."
+  (list-mode-detail-test--with-detail list-mode-detail-test--sample
+    (call-interactively (key-binding "n"))
+    (should (= 2 (line-number-at-pos)))
+    (call-interactively (key-binding "p"))
+    (should (= 1 (line-number-at-pos)))))
+
 (ert-deftest list-mode-detail-toggles-a-section ()
   "A toggle folds the body of the section at point and unfolds it."
   (list-mode-detail-test--with-detail list-mode-detail-test--sample

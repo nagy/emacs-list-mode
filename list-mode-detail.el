@@ -338,6 +338,8 @@ to the section that held it, or to its line when it held none."
 (defvar-keymap list-detail-mode-map
   :doc "Keymap of `list-detail-mode'."
   :parent special-mode-map
+  "n" #'next-line
+  "p" #'previous-line
   "TAB" #'list-detail-toggle-section
   "RET" #'list-detail-visit-value
   "w" #'list-detail-copy-value
