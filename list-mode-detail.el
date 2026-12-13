@@ -66,15 +66,18 @@
 ;;   magit status buffer do, so a reader sees where one section ends
 ;;   and the next begins.  The buffer holds no blank line above its
 ;;   first line and none below its last.
-;; - A fold is an overlay over the body of a section, with an
-;;   `invisible' property that `buffer-invisibility-spec' hides, and
-;;   the state is a hash table of the key path of the section, so a
-;;   reprint keeps the fold of a reader.  `list-detail-render' records
-;;   the position of every section, so point returns to the heading of
-;;   the section that a toggle folded.
-;; - A value prints on one line.  A long description wraps through
-;;   `visual-line-mode' if the reader wants it; the renderer never
-;;   fills, because a fill would break the alignment of the labels.
+;; - A section is a `magit-section' section.  `magit-insert-section'
+;;   wraps its heading and its body, `content' names the line where the
+;;   body starts, and `magit-section-mode' supplies the toggle on TAB,
+;;   the mouse, the section motions and the level commands.  The
+;;   visibility cache of `magit-section' keys a fold by the key path of
+;;   the section, so a reprint keeps it and the mode owns no fold table.
+;;   `list-detail-render' finds the section that held point by its
+;;   identifier, so point returns to the heading that it was on.
+;; - A value prints on one line.  The mode truncates a long line, as
+;;   `magit-section-mode' does, and `visual-line-mode' wraps it when the
+;;   reader asks; the renderer never fills, because a fill would break
+;;   the alignment of the labels.
 ;; - The buffer keeps its row, so `g' prints the answer of
 ;;   `list-row-details' again.  The mode does not reprint a table and
 ;;   does not revert a stale row; a reader refreshes the table.
@@ -84,6 +87,8 @@
 (require 'cl-lib)
 (require 'map)
 (require 'subr-x)
+
+(require 'magit-section)
 
 (require 'list-mode)
 (require 'list-mode-value)
@@ -107,14 +112,6 @@ as a list.  A section below a section indents to show the depth."
 
 (defvar-local list-detail-row nil
   "The row whose details the current buffer shows.")
-
-(defvar-local list-detail--folds nil
-  "Hash table of the key paths of the sections that are folded.")
-
-(defvar-local list-detail--sections nil
-  "Positions of the sections of the last print.
-Each entry is (PATH HEADING BODY-START BODY-END), where PATH is the
-list of keys from the top map down to the section.")
 
 ;;; Shape
 
@@ -218,17 +215,10 @@ as \"Store path\"."
 
 ;;; Printing
 
-(defun list-detail--insert-line (section &rest parts)
-  "Insert one line of SECTION from PARTS, then a newline.
-SECTION is the key path of the section that the line belongs to, or
-nil for a line of the top map.  The property covers the newline, so a
-command at the end of the line still finds the section."
-  (let ((start (point)))
-    (apply #'insert parts)
-    (insert "\n")
-    (when section
-      (add-text-properties start (point)
-                           (list 'list-detail-section section)))))
+(defun list-detail--insert-line (&rest parts)
+  "Insert one line of PARTS, then a newline."
+  (apply #'insert parts)
+  (insert "\n"))
 
 (defun list-detail--insert-fields (map)
   "Insert MAP as field lines.
@@ -241,7 +231,6 @@ a container map prints as a section instead."
             (list-detail--insert-section key value (list key) 0)
           (let ((label (list-detail--label key)))
             (list-detail--insert-line
-             nil
              (propertize label 'face 'list-detail-label)
              (make-string (max 1 (1+ (- width (string-width label)))) ?\s)
              (list-detail--value-text value))))))))
@@ -260,13 +249,11 @@ section of its own."
                                        (+ indent list-detail-indent)))
          ((null value)
           (list-detail--insert-line
-           path
            (make-string indent ?\s)
            (list-detail--key-text key)))
          (t
           (let ((text (list-detail--key-text key)))
             (list-detail--insert-line
-             path
              (make-string indent ?\s)
              text
              (make-string (max 1 (1+ (- width (string-width text)))) ?\s)
@@ -277,59 +264,60 @@ section of its own."
 PATH is the key path from the top map down to the section, and INDENT
 is the column that its heading and its items start at.  A blank line
 precedes the heading, unless the heading is the first line of the
-buffer.  The record of its positions tells a fold where its body is."
+buffer.  The section folds through `magit-section'."
   (unless (bobp)
     (insert "\n"))
-  (let ((heading (point))
-        (count (length (list-detail-keys map))))
-    (list-detail--insert-line
-     path
-     (make-string indent ?\s)
-     (propertize (concat (list-detail--key-text key)
-                         (if (> count 0)
-                             (format " (%d)" count)
-                           ""))
-                 'face 'list-detail-heading))
-    (let ((body-start (point)))
-      (list-detail--insert-items map path indent)
-      (push (list path heading body-start (point))
-            list-detail--sections))))
+  (magit-insert-section section (magit-section path)
+    (let ((count (length (list-detail-keys map))))
+      (list-detail--insert-line
+       (make-string indent ?\s)
+       (propertize (concat (list-detail--key-text key)
+                           (if (> count 0)
+                               (format " (%d)" count)
+                             ""))
+                   'face 'list-detail-heading)))
+    (oset section content (point-marker))
+    (list-detail--insert-items map path indent)))
 
-(defun list-detail--apply-folds ()
-  "Hide the body of every folded section of the last print."
-  (dolist (section list-detail--sections)
-    (when (gethash (car section) list-detail--folds)
-      (let ((overlay (make-overlay (nth 2 section) (nth 3 section))))
-        (overlay-put overlay 'invisible 'list-detail-folded)
-        (overlay-put overlay 'evaporate t)))))
-
-(defun list-detail--section-at-point ()
-  "Return the key path of the section at point, or nil."
-  (get-text-property (point) 'list-detail-section))
-
-(defun list-detail--goto-section (path)
-  "Move point to the heading of the section of PATH, or return nil."
-  (when-let* ((section (assoc path list-detail--sections)))
-    (goto-char (nth 1 section))
-    section))
+(defun list-detail--name-root ()
+  "Name `magit-root-section' on every line that names no section.
+`magit-insert-section' sets the property on child sections alone, so
+a field line and a blank line of the top map would belong to no
+section, and the region and level commands of `magit-section' would
+read a nil section there."
+  (let ((position (point-min)))
+    (while (< position (point-max))
+      (let ((next (or (next-single-property-change position 'magit-section)
+                      (point-max))))
+        (unless (get-text-property position 'magit-section)
+          (add-text-properties position next
+                               (list 'magit-section magit-root-section)))
+        (setq position next)))))
 
 (defun list-detail-render (&optional map)
   "Print the details of the current row into the buffer.
 MAP defaults to the answer of `list-row-details', so a command that
 calls this function prints the answer of the moment.  Point returns
-to the section that held it, or to its line when it held none."
+to the heading of the section that held it, or to its line when it
+held none."
   (list-detail--check-row)
-  (let ((map (or map (list-row-details list-detail-row)))
-        (inhibit-read-only t)
-        (section (list-detail--section-at-point))
-        (line (line-number-at-pos)))
+  (let* ((map (or map (list-row-details list-detail-row)))
+         (inhibit-read-only t)
+         (section (magit-current-section))
+         (ident (and section
+                     (oref section value)
+                     (magit-section-ident section)))
+         (line (line-number-at-pos)))
     (unless (list-detail-map-p map)
       (user-error "The row of this buffer holds no detail map"))
     (erase-buffer)
-    (setq list-detail--sections nil)
-    (list-detail--insert-fields map)
-    (list-detail--apply-folds)
-    (unless (and section (list-detail--goto-section section))
+    (magit-insert-section (magit-section nil)
+      (list-detail--insert-fields map))
+    (list-detail--name-root)
+    (let ((magit-section-cache-visibility nil))
+      (magit-section-show magit-root-section))
+    (if-let* ((target (and ident (magit-get-section ident))))
+        (goto-char (oref target start))
       (goto-char (point-min))
       (forward-line (1- line)))))
 
@@ -337,29 +325,29 @@ to the section that held it, or to its line when it held none."
 
 (defvar-keymap list-detail-mode-map
   :doc "Keymap of `list-detail-mode'."
-  :parent special-mode-map
+  :parent magit-section-mode-map
   "n" #'next-line
   "p" #'previous-line
-  "TAB" #'list-detail-toggle-section
   "RET" #'list-detail-visit-value
   "w" #'list-detail-copy-value
   "<mouse-1>" #'list-detail-mouse-visit
   "<mouse-2>" #'list-detail-mouse-visit)
 
-(define-derived-mode list-detail-mode special-mode "Detail"
+(define-derived-mode list-detail-mode magit-section-mode "Detail"
   "Major mode for the details of one row of a `list-mode' table.
 
 Do not invoke this mode directly.  `list-detail-show' installs the
 row and prints the buffer, and `g' prints the details again.  A field
 whose value is a typed value answers `RET' and a click through
-`list-value-visit', and `TAB' folds the section at point.
+`list-value-visit', and `TAB' folds the section at point through
+`magit-section-mode'.  The buffer starts with no folds, so it shows
+the same sections whichever row it held before.
 
 \\{list-detail-mode-map}"
   :group 'list
   :interactive nil
-  (setq-local buffer-invisibility-spec
-              (list (cons 'list-detail-folded t)))
-  (setq-local list-detail--folds (make-hash-table :test #'equal))
+  (setq-local magit-section-visibility-cache nil)
+  (setq-local magit-root-section nil)
   (setq-local revert-buffer-function #'list-detail-revert)
   (list-value--install-things))
 
@@ -369,18 +357,6 @@ whose value is a typed value answers `RET' and a click through
   (list-detail-render))
 
 ;;; Commands
-
-(defun list-detail-toggle-section ()
-  "Fold or unfold the section at point."
-  (interactive)
-  (list-detail--check-row)
-  (let ((path (list-detail--section-at-point)))
-    (unless path
-      (user-error "No section at point"))
-    (if (gethash path list-detail--folds)
-        (remhash path list-detail--folds)
-      (puthash path t list-detail--folds))
-    (list-detail-render)))
 
 (defun list-detail-visit-value ()
   "Open what the value at point stands for."

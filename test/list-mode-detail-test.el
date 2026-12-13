@@ -43,7 +43,6 @@ Point starts at the beginning of the buffer."
      (list-detail-mode)
      (setq-local list-detail-row (list-map-row-create :key "k"
                                                       :object ,map))
-     (setq-local list-detail--folds (make-hash-table :test #'equal))
      (list-detail-render)
      (goto-char (point-min))
      ,@body))
@@ -197,13 +196,13 @@ Point starts at the beginning of the buffer."
     (should (equal "a:    1\n日本: 2\n" (list-mode-detail-test--text)))))
 
 (ert-deftest list-mode-detail-names-every-line-with-its-section ()
-  "A line of a section carries the key path of that section."
+  "A line of a section names that section through `magit-section'."
   (list-mode-detail-test--with-detail list-mode-detail-test--sample
     (search-forward "Bob")
-    (beginning-of-line)
-    (should (equal '("Maintainers") (list-detail--section-at-point)))
+    (should (equal '("Maintainers")
+                   (oref (magit-current-section) value)))
     (goto-char (point-min))
-    (should-not (list-detail--section-at-point))))
+    (should-not (oref (magit-current-section) value))))
 
 ;;; Folding
 
@@ -216,27 +215,133 @@ Point starts at the beginning of the buffer."
     (should (= 1 (line-number-at-pos)))))
 
 (ert-deftest list-mode-detail-toggles-a-section ()
-  "A toggle folds the body of the section at point and unfolds it."
+  "TAB folds the body of the section at point and unfolds it."
   (list-mode-detail-test--with-detail list-mode-detail-test--sample
     (search-forward "Maintainers")
     (beginning-of-line)
-    (list-detail-toggle-section)
-    (should (equal '(("Maintainers")) (hash-table-keys list-detail--folds)))
-    (let ((overlays (overlays-in (point-min) (point-max))))
-      (should (= 1 (length overlays)))
-      (should (eq 'list-detail-folded
-                  (overlay-get (car overlays) 'invisible))))
-    (list-detail-toggle-section)
-    (should-not (overlays-in (point-min) (point-max)))
-    (should-not (hash-table-keys list-detail--folds))))
+    (should (eq #'magit-section-toggle (key-binding (kbd "TAB"))))
+    (call-interactively (key-binding (kbd "TAB")))
+    (should (oref (magit-current-section) hidden))
+    (should (= 1 (length (cl-remove-if-not
+                          (lambda (overlay)
+                            (overlay-get overlay 'invisible))
+                          (overlays-in (point-min) (point-max))))))
+    (call-interactively (key-binding (kbd "TAB")))
+    (should-not (oref (magit-current-section) hidden))
+    (should-not (cl-remove-if-not (lambda (overlay)
+                                    (overlay-get overlay 'invisible))
+                                  (overlays-in (point-min) (point-max))))))
 
 (ert-deftest list-mode-detail-fold-keeps-point-on-the-heading ()
   "A toggle leaves point on the heading of the folded section."
   (list-mode-detail-test--with-detail list-mode-detail-test--sample
     (search-forward "Maintainers")
     (beginning-of-line)
-    (list-detail-toggle-section)
+    (call-interactively (key-binding (kbd "TAB")))
     (should (looking-at-p "Maintainers"))))
+
+(ert-deftest list-mode-detail-fold-survives-a-reprint ()
+  "A fold stays folded when the buffer prints the details again."
+  (list-mode-detail-test--with-detail list-mode-detail-test--sample
+    (search-forward "Maintainers")
+    (beginning-of-line)
+    (call-interactively (key-binding (kbd "TAB")))
+    (list-detail-revert)
+    (search-forward "Maintainers")
+    (should (oref (magit-current-section) hidden))
+    (should (= 1 (length (cl-remove-if-not
+                          (lambda (overlay)
+                            (overlay-get overlay 'invisible))
+                          (overlays-in (point-min) (point-max))))))))
+
+(ert-deftest list-mode-detail-names-the-root-on-every-position ()
+  "A field line and a blank line still name the root section.
+`magit-section' names a child section alone, so the mode names the
+root on the gaps, or a region that starts on a field line reads no
+section and signals."
+  (list-mode-detail-test--with-detail list-mode-detail-test--sample
+    (let ((position (point-min)))
+      (while (< position (point-max))
+        (should (magit-section-at position))
+        (setq position (1+ position))))))
+
+(ert-deftest list-mode-detail-reads-a-region-from-a-field-line ()
+  "A region from a field line into a section signals nothing.
+The root section is no sibling of a child, so the region is not a
+valid selection, but every position names a section and the hook of
+`magit-section' therefore reads none of them as nil."
+  (list-mode-detail-test--with-detail list-mode-detail-test--sample
+    (goto-char (point-min))
+    (set-mark (point))
+    (search-forward "Bob")
+    (activate-mark)
+    (should (magit-section-at (region-beginning)))
+    (should (magit-section-at (region-end)))
+    (should-not (magit-region-sections))
+    (let ((magit-section-pre-command-section nil))
+      (run-hooks 'post-command-hook))))
+
+(ert-deftest list-mode-detail-reprint-restores-the-section-heading ()
+  "A reprint returns point to a heading that moved down.
+A line restore would land on the blank line that the new field line
+adds, so this test pins the identifier restore."
+  (let* ((map (list (cons "Name" "example")
+                    (cons "Maintainers" (list (cons "Alice" nil)))))
+         (row (list-map-row-create :key "k" :object map)))
+    (with-temp-buffer
+      (list-detail-mode)
+      (setq-local list-detail-row row)
+      (list-detail-render)
+      (search-forward "Maintainers")
+      (beginning-of-line)
+      (setf (list-map-row-object row)
+            (cons (cons "Extra" "x") map))
+      (list-detail-revert)
+      (should (looking-at-p "Maintainers")))))
+
+(ert-deftest list-mode-detail-shows-another-row-without-its-folds ()
+  "A reused buffer starts unfolded for the next row.
+The mode clears the visibility cache and the old section tree, so
+neither mechanism of `magit-section' carries a fold over."
+  (dolist (preserve '(t nil))
+    (let ((magit-section-preserve-visibility preserve)
+          (first (list-map-row-create
+                  :key "same"
+                  :object (list (cons "Maintainers"
+                                      (list (cons "Alice" nil)
+                                            (cons "Bob" nil))))))
+          (second (list-map-row-create
+                   :key "same"
+                   :object (list (cons "Maintainers"
+                                       (list (cons "Carol" nil))))))
+          (shown nil))
+      (unwind-protect
+          (progn
+            (cl-letf (((symbol-function 'pop-to-buffer)
+                       (lambda (buffer &rest _) (setq shown buffer))))
+              (list-detail-show first))
+            (with-current-buffer shown
+              (search-forward "Maintainers")
+              (beginning-of-line)
+              (call-interactively (key-binding (kbd "TAB")))
+              (should (oref (magit-current-section) hidden)))
+            (cl-letf (((symbol-function 'pop-to-buffer)
+                       (lambda (buffer &rest _) (setq shown buffer))))
+              (list-detail-show second))
+            (with-current-buffer shown
+              (search-forward "Maintainers")
+              (should-not (oref (magit-current-section) hidden))))
+        (when (buffer-live-p shown)
+          (kill-buffer shown))))))
+
+(ert-deftest list-mode-detail-mode-forgets-the-old-tree ()
+  "The mode resets the root section and the visibility cache."
+  (with-temp-buffer
+    (setq-local magit-root-section 'stale)
+    (setq-local magit-section-visibility-cache '(stale))
+    (list-detail-mode)
+    (should-not magit-root-section)
+    (should-not magit-section-visibility-cache)))
 
 ;;; Actions
 
@@ -281,18 +386,22 @@ Point starts at the beginning of the buffer."
     (list-detail-revert)
     (should (= 3 (line-number-at-pos)))))
 
-(ert-deftest list-mode-detail-mode-owns-its-fold-table ()
-  "The mode sets the fold table, so a caller need not."
+(ert-deftest list-mode-detail-mode-builds-sections ()
+  "The mode derives `magit-section-mode' and builds a section tree."
   (with-temp-buffer
     (list-detail-mode)
-    (should (hash-table-p list-detail--folds))
+    (should (derived-mode-p 'magit-section-mode))
     (setq-local list-detail-row
                 (list-map-row-create :key "k"
                                      :object '(("S" . (("x" . "1"))))))
     (list-detail-render)
     (should (equal "S (1)\nx 1\n"
                    (buffer-substring-no-properties
-                    (point-min) (point-max))))))
+                    (point-min) (point-max))))
+    (should (equal 1 (length (oref magit-root-section children))))
+    (should (equal '("S")
+                   (oref (car (oref magit-root-section children))
+                         value)))))
 
 ;;; Entry points
 

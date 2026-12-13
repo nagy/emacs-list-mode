@@ -13,7 +13,7 @@ A row may also answer its details as a map, and the detail buffer prints that ma
 
 * Installation
 
-The package needs Emacs 31.1 and nothing else.
+The package needs Emacs 31.1 and [[https://github.com/magit/magit][magit-section]], which ~package.el~ installs with it because the detail buffer folds its sections through that library.
 Three optional libraries unlock an extra file each: evil for the evil layer, [[https://github.com/nagy/emacs-map-extras][map-extras]] for the frame, window and buffer demo, and [[https://github.com/alphapapa/ts.el][ts.el]] for timestamp values.
 When [[https://github.com/nagy/emacs-buffer-url][buffer-url]] is loaded, a URL value prints its short label; when [[https://github.com/nagy/emacs-tired][tired]] is loaded, a path value prints its shorthand.
 Neither library is a dependency, and the real value stays under the printed text either way.
@@ -144,6 +144,8 @@ A value that is a container map prints as a section, with a heading that names t
 Any other value prints as a field line, with the label padded in one column across the whole buffer, and a sequence joins its rendered elements.
 A hash table keeps no order, so its keys print sorted; an alist and a plist keep the order in which they were written.
 A section starts on a blank line, as the sections of a magit status buffer do, and the buffer holds no blank line above its first line.
+A section is a ~magit-section~ section, so ~TAB~, the mouse, ~M-n~ and ~M-p~, ~^~ and the level commands come from that library, and its options apply, such as ~magit-section-visibility-indicators~.
+The mode starts with no cached fold, so a buffer that shows another row does not inherit one.
 
 ~TAB~ folds a section, ~g~ prints the details again from the row, ~RET~ opens the value at point, and ~w~ copies the value at point, or the line when the value is plain text.
 ~n~ and ~p~ move to the next and the previous line, the same keys that a table inherits from ~tabulated-list-mode~; under evil the normal-state ~j~ and ~k~ move the same way, and ~n~ keeps its search repeat.

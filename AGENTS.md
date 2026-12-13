@@ -138,9 +138,9 @@ the first value of the type, so no layer loads at the load of the base.
 ### Details
 
 A row answers `list-row-details` with a map, and `list-mode-show-detail`
-(`d`) prints it in a `list-detail-mode` buffer.  The mode owns its fold
-table, and the command and `list-detail-show` refuse a stale row as a
-visit does.  The walk takes its
+(`d`) prints it in a `list-detail-mode` buffer, which derives
+`magit-section-mode`.  The command and `list-detail-show` refuse a stale
+row as a visit does.  The walk takes its
 shape from the type of each value: a container map is a section whose
 heading names the key and the count, a sequence joins its rendered
 elements, and any other value is a field line.  A nil value in a section
@@ -150,9 +150,15 @@ starts on a blank line, as one section of a magit status buffer follows
 the next, and the buffer holds none above its first line.
 `list-detail-keys`
 answers the display order, and `list-detail-map-p` is the strict
-container test.  A fold is an overlay over the body of a section, its
-state is a hash table of the key path, and `TAB` toggles it.  `n` and
-`p` move to the next and the previous line, as the keys that
+container test.  A section is a `magit-section' section:
+`magit-insert-section` wraps its heading and its body, `content` names
+the line where the body starts, and `magit-section-mode` supplies `TAB`,
+the mouse, `M-n` and `M-p`, `^` and the level commands.  The visibility
+cache of `magit-section` keys a fold by the key path of the section, so
+a reprint keeps it and the mode owns no fold table.
+`list-detail-render` finds the section that held point by
+`magit-section-ident`, so point returns to its heading.  `n` and `p`
+move to the next and the previous line, as the keys that
 `tabulated-list-mode` gives a table, and evil keeps `j`, `k` and `n`
 for its own motions in the normal state.
 
@@ -410,12 +416,27 @@ in both buffers.
   a key of wide characters lines up with an ASCII one.  A section
   heading starts on a blank line, and a buffer holds none above its
   first line or below its last.
-- A fold is an overlay with an `invisible` property that
-  `buffer-invisibility-spec` hides, keyed by the key path of the section,
-  so a reprint keeps the fold.  The render records the heading position
-  of every section, so point returns to the heading that a toggle folded.
-  Unfolding removes the key, so `hash-table-keys` stays an honest list of
-  the folded sections.
+- A fold belongs to `magit-section', never to this package.  The render
+  wraps the detail map in one root section and every section in
+  `magit-insert-section`, and sets the `content` slot to a marker after
+  the heading, because that slot is where folding starts and a heading
+  that grows would leave an integer behind.  The mode derives
+  `magit-section-mode`, so its keymap, mouse, motions and level commands
+  reach the buffer, and the visibility cache of the library keeps a fold
+  across a reprint by the key path.  The render calls
+  `magit-section-show` on the root after the print, because the cache
+  restores the hidden state but no overlay.
+- The mode clears the visibility cache and the root section, so a buffer
+  that shows another row inherits no fold: with
+  `magit-section-preserve-visibility' nil the insert copies the visibility
+  of the old tree, not of the cache, and that tree belongs to the old row.
+- `magit-insert-section` names a section on child sections alone, so the
+  render names `magit-root-section` on every position that names none.
+  Without it a region that begins on a field line reads a nil section,
+  and `magit-section-post-command-hook` signals and Emacs drops it from
+  `post-command-hook`, while the level commands signal too.
+- The detail line does not wrap: `magit-section-mode` truncates.  A
+  reader who wants wrapped values turns on `visual-line-mode`.
 - The detail renderer coerces the answer of `list-value-text` through
   `list-value--text-string`, because `insert` takes a string and a cell
   cons is not one.  A newline in the text becomes a space, because a
@@ -549,7 +570,8 @@ check.
 
 The evil suite needs evil on the load path, and the timestamp test of
 the value suite needs `ts`; `nagy.emacs.buildRequires` supplies both,
-through the wrapper that the ERT phase runs.  The value suite skips its
+through the wrapper that the ERT phase runs.  `magit-section` comes from
+the package header, so the build installs it for every suite.  The value suite skips its
 timestamp test when `ts` is missing.  Run the evil suite by hand inside
 `nix develop`.
 
@@ -570,6 +592,7 @@ no `map-extras` input, so verify both by hand with
 | Dependency | Required? | Why |
 |---|---|---|
 | Emacs 31.1 | required | `cl-defmethod` dispatches on a `cl-defstruct` type, and the table uses vector rows. |
+| magit-section | required | `list-detail-mode` derives `magit-section-mode` and folds the sections of the detail buffer through it. |
 | `map.el` | builtin | `list-map-row` reads its cells through `map-elt`. |
 | `json.el` | builtin | `list-mode-json.el` parses the payload and renders an array or an object cell. |
 | `url-parse.el` | builtin | `list-value-text` renders a `url` record as a link. |

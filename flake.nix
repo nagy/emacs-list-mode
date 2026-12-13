@@ -42,6 +42,10 @@
             src = ./.;
             name = "list-mode";
 
+            # The detail buffer folds its sections through magit-section,
+            # which the Package-Requires header names.
+            packageRequires = [ pkgs.emacsPackages.magit-section ];
+
             # list-mode-evil.el requires evil and list-mode-ts.el requires
             # ts to byte-compile, and their suites need both to run, but the
             # installed package must not depend on either: only the optional
@@ -49,6 +53,35 @@
             buildRequires = [
               pkgs.emacsPackages.evil
               pkgs.emacsPackages.ts
+            ];
+
+            # package-lint reads an online ELPA, which holds no entry for a
+            # dependency that the build installs from the store, so stub the
+            # entry that it queries after package-initialize.  The stub takes
+            # its version from the header, or the gate would report the version
+            # of the stub rather than the version that the package names.
+            lint.extraEval = [
+              ''
+                (advice-add 'package-initialize :after
+                            (lambda ()
+                              (require 'lisp-mnt)
+                              (let* ((header
+                                      (with-temp-buffer
+                                        (insert-file-contents "list-mode.el")
+                                        (lm-header "package-requires")))
+                                     (version
+                                      (version-to-list
+                                       (cadr (assq 'magit-section
+                                                   (read header))))))
+                                (setq package-archive-contents
+                                      (cons (cons 'magit-section
+                                                  (list (package-desc-create
+                                                         :name 'magit-section
+                                                         :version version
+                                                         :summary "Sections"
+                                                         :kind 'tar)))
+                                            package-archive-contents)))))
+              ''
             ];
           };
         };
