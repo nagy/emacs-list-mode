@@ -20,13 +20,14 @@
 
 ;;; Commentary:
 
-;; Tests for the demo table of frames, windows and buffers.  Every
-;; test needs `map-extras' on the load path, because builtin `map.el'
-;; covers none of the three objects, so the suite skips without it.
+;; Tests for the demo tables.  The tests of `list-demo' need
+;; `map-extras' on the load path, because builtin `map.el' covers none
+;; of a frame, a window or a buffer, so they skip without it.  The
+;; tests of `list-demo-showcase' need no optional library and never
+;; skip.
 ;;
-;; The fixture is the running Emacs itself: the selected frame, the
-;; selected window and a temporary buffer stand for the live objects
-;; that the demo reads.
+;; The fixture is the running Emacs itself for the map demo, and the
+;; sample projects of the showcase for the showcase tests.
 
 ;;; Code:
 
@@ -313,6 +314,130 @@
                                (cons 'frame frame))
                          visited)))
       (kill-buffer buffer))))
+
+(defun list-mode-demo-test--showcase (name)
+  "Return the showcase row whose entry is named NAME."
+  (cl-find name (list-demo-showcase--rows)
+           :key (lambda (row)
+                  (list-demo-entry-name
+                   (list-demo-showcase-row-entry row)))
+           :test #'equal))
+
+(defun list-mode-demo-test--showcase-column (index)
+  "Return column INDEX of the columns of the showcase mode."
+  (with-temp-buffer
+    (list-demo-showcase-mode)
+    (aref list-mode-columns index)))
+
+(ert-deftest list-mode-demo-showcase-prints-the-alpha-cells ()
+  "The alpha row prints its cells, its tag runs and its status face."
+  (let* ((row (list-mode-demo-test--showcase "alpha"))
+         (cells (list-row-cells row nil))
+         (tags (aref cells 4)))
+    (should (equal "alpha" (aref cells 0)))
+    (should (equal "1.2.3" (aref cells 1)))
+    (should (equal "1200" (aref cells 2)))
+    (should (equal "active" (aref cells 3)))
+    (should (equal "web · demo" (substring-no-properties tags)))
+    (should (eq 'list-demo-tag (get-text-property 0 'face tags)))
+    (should (equal '(("Status" . list-demo-active))
+                   (list-row-cell-faces row)))
+    (should (equal "RET: details, TAB: releases, o: details in another window"
+                   (list-row-help-echo row)))
+    (should (eq 'highlight (list-row-mouse-face row)))))
+
+(ert-deftest list-mode-demo-showcase-answers-typed-details ()
+  "The alpha details carry a URL, the paths, the sections and the tags."
+  (let* ((row (list-mode-demo-test--showcase "alpha"))
+         (details (list-row-details row))
+         (homepage (cdr (assoc "Homepage" details)))
+         (paths (cdr (assoc "Paths" details)))
+         (contributors (cdr (assoc "Contributors" details)))
+         (releases (cdr (assoc "Releases" details)))
+         (tags (cdr (assoc "Tags" details))))
+    (should (eq 'url (type-of homepage)))
+    (should (eq 'list-value-link
+                (get-text-property 0 'face (list-value-text homepage))))
+    (should (list-detail-map-p paths))
+    (should (= 3 (length (list-detail-keys paths))))
+    (should (eq 'list-value-directory
+                (get-text-property 0 'face
+                                   (list-value-text
+                                    (cdr (assoc "Directory" paths))))))
+    (should-not (get-text-property 0 'face
+                                  (list-value-text
+                                   (cdr (assoc "File" paths)))))
+    (should (eq 'list-value-missing
+                (get-text-property 0 'face
+                                   (list-value-text
+                                    (cdr (assoc "Missing" paths))))))
+    (should (list-detail-map-p contributors))
+    (should (list-detail-map-p releases))
+    (should (seqp tags))
+    (should-not (list-detail-map-p tags))))
+
+(ert-deftest list-mode-demo-showcase-visits-the-details ()
+  "RET on the alpha row opens the detail buffer of the row."
+  (let ((row (list-mode-demo-test--showcase "alpha"))
+        (shown nil))
+    (unwind-protect
+        (progn
+          (cl-letf (((symbol-function 'pop-to-buffer)
+                     (lambda (buffer &rest _) (setq shown buffer))))
+            (list-row-visit row))
+          (should (buffer-live-p shown))
+          (with-current-buffer shown
+            (should (derived-mode-p 'list-detail-mode))
+            (goto-char (point-min))
+            (should (looking-at-p "Name: +alpha"))))
+      (when (buffer-live-p shown)
+        (kill-buffer shown)))))
+
+(ert-deftest list-mode-demo-showcase-expands-at-once-and-later ()
+  "Alpha answers three release rows and delta starts a fetch."
+  (let* ((alpha (list-mode-demo-test--showcase "alpha"))
+         (delta (list-mode-demo-test--showcase "delta"))
+         (children (list-row-children alpha)))
+    (should (= 3 (length children)))
+    (should (cl-every #'list-demo-showcase-row-p children))
+    (should (= 3 (length (delete-dups (mapcar #'list-row-key children)))))
+    (should (eq :pending (list-row-children delta)))))
+
+(ert-deftest list-mode-demo-showcase-dims-a-stale-row ()
+  "Gamma is stale, cannot expand and refuses its details."
+  (let ((gamma (list-mode-demo-test--showcase "gamma")))
+    (should (list-row-stale-p gamma))
+    (should-not (list-row-expandable-p gamma))
+    (should-error (list-detail-show gamma) :type 'user-error)))
+
+(ert-deftest list-mode-demo-showcase-sorts-by-version-and-size ()
+  "The version and size columns order two rows."
+  (let* ((alpha (list-mode-demo-test--showcase "alpha"))
+         (beta (list-mode-demo-test--showcase "beta"))
+         (version (nth 2 (list-mode-demo-test--showcase-column 1)))
+         (size (nth 2 (list-mode-demo-test--showcase-column 2))))
+    (should (funcall version beta alpha))
+    (should-not (funcall version alpha beta))
+    (should (funcall size beta alpha))
+    (should-not (funcall size alpha beta))))
+
+(ert-deftest list-mode-demo-showcase-opens-a-table ()
+  "The command opens the showcase buffer with four top-level rows."
+  (let ((shown nil))
+    (unwind-protect
+        (progn
+          (cl-letf (((symbol-function 'pop-to-buffer)
+                     (lambda (buffer &rest _) (setq shown buffer))))
+            (list-demo-showcase))
+          (should (buffer-live-p shown))
+          (should (equal "*list-demo-showcase*" (buffer-name shown)))
+          (with-current-buffer shown
+            (should (eq major-mode 'list-demo-showcase-mode))
+            (should (= 4 (length list-mode-rows)))
+            (should (equal '("alpha" "beta" "delta" "gamma")
+                           (list-mode-test--visible-keys)))))
+      (when (buffer-live-p shown)
+        (kill-buffer shown)))))
 
 (provide 'list-mode-demo-test)
 ;;; list-mode-demo-test.el ends here

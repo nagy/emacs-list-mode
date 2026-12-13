@@ -21,7 +21,9 @@ License: AGPL-3.0-or-later.
   asynchronous run, the failure report, the staleness policy, the visit
   action and the imenu index.
 - `list-mode-demo.el` — the `M-x list-demo` table of live frames,
-  windows and buffers, an optional layer over `map-extras`.
+  windows and buffers, an optional layer over `map-extras`, and the
+  `M-x list-demo-showcase` tour of the library, which needs no optional
+  layer.
 - `list-mode-value.el` — the typed value protocol, `list-value-text`
   and its family, the `list-path` record, the type layers and the
   `thing-at-point` providers.
@@ -200,6 +202,17 @@ every level paints those cells without a formatter and the row type
 declares no face at all.  A row over a dead frame, window or buffer is
 stale, and its cells print the object itself rather than reading a key
 that `map-elt` refuses on a dead object.
+
+The same file carries `M-x list-demo-showcase`, the tour of the library,
+which needs no `map-extras`.  Its rows hold a `list-demo-entry`, a
+sample project or one of its releases, so every level answers the same
+cells and the same sorters.  A project expands into its releases, at
+once for alpha and from a timer for delta, which answers `:pending` and
+lets `list-mode-set-children` deliver the rows.  The table declares a
+face per column, a status face per row, a `list-cell` run per tag and
+the mouse help of a row.  Its `list-row-visit` opens the detail buffer,
+so `RET` and `o` reach the typed values, the sections, the counts and
+the folds of the detail layer.
 
 ## Rules
 
@@ -469,7 +482,8 @@ that `map-elt` refuses on a dead object.
   a child maker later, but a plain JSON row stays a leaf.
 - The demo keeps `map-extras` out of the package headers.  The mode and
   the command load it and report it through a `user-error`; the flake
-  names no `map-extras` input, so its suites skip without it.
+  names no `map-extras` input, so its suites skip without it.  The
+  showcase needs no `map-extras`, because its rows wrap plain data.
 - Do not restate the version, the description, the licence or the
   maintainers in `flake.nix`.  `nagy.emacs` reads them from the header of
   `list-mode.el`, and it stops evaluation on a missing `Version:` or
@@ -529,8 +543,9 @@ and the imenu index.
 
 The map suite covers an alist, a plist and a hash table without a
 dependency, and skips its window and keymap tests unless `map-extras` is
-on the load path.  The demo suite skips every test the same way.  The
-flake names no `map-extras` input, so verify both by hand with
+on the load path.  The demo suite skips its map tests the same way, and
+its showcase tests need no `map-extras` and never skip.  The flake names
+no `map-extras` input, so verify both by hand with
 `-L ../emacs-map-extras`.
 
 ## Dependencies

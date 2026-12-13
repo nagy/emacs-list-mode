@@ -23,14 +23,15 @@
 
 ;;; Commentary:
 
-;; A table over live builtin objects.  `M-x list-demo' lists every
-;; frame, a frame expands into its windows, and a window expands into
-;; the buffer that it displays.  Each cell reads its value through
-;; `map-elt', so no row type holds a copy of an object.  A frame, a
-;; window and a buffer can die while the table still prints the row
-;; that named them: such a row is stale.  The base dims a stale row
-;; and refuses to expand it, `g' reads the tree again, and
-;; `auto-revert-mode' does that for you.
+;; Two demo tables of the library.
+;;
+;; `M-x list-demo' lists every frame, a frame expands into its
+;; windows, and a window expands into the buffer that it displays.
+;; Each cell reads its value through `map-elt', so no row type holds a
+;; copy of an object.  A frame, a window and a buffer can die while the
+;; table still prints the row that named them: such a row is stale.
+;; The base dims a stale row and refuses to expand it, `g' reads the
+;; tree again, and `auto-revert-mode' does that for you.
 ;;
 ;; The demo needs `map-extras', which teaches the `map.el' protocol to
 ;; frames, windows and buffers; builtin `map.el' covers none of the
@@ -38,12 +39,23 @@
 ;; headers, the way `list-mode-evil' keeps evil out: the mode and the
 ;; command load the library and report it when it is missing.
 ;;
+;; `M-x list-demo-showcase' tours the whole library without an optional
+;; dependency.  The table prints four sample projects and sorts them
+;; by name, by version or by size; `TAB' expands alpha at once and
+;; delta after a moment, while gamma is stale and refuses every
+;; command; a column declares a face, a row declares the faces of its
+;; status cell, and the Tags cell is one `list-cell' run per tag.  The
+;; rows carry mouse help and a mouse face, and `RET' opens the detail
+;; buffer of a row, with the typed URL, path and timestamp values, the
+;; sections, the counts, the folds and the value actions of the value
+;; and detail layers.
+;;
 ;; Design notes for a change in this file:
 ;;
-;; - Each level answers its own keys.  A frame names itself under
-;;   `name', a window names its buffer under `buffer', and a buffer
-;;   names itself under `name' again, so one `:key' per column of
-;;   `list-mode-columns' cannot serve all three.  The row therefore
+;; - Each level of the map demo answers its own keys.  A frame names
+;;   itself under `name', a window names its buffer under `buffer', and
+;;   a buffer names itself under `name' again, so one `:key' per column
+;;   of `list-mode-columns' cannot serve all three.  The row therefore
 ;;   computes its cells from `map-elt' calls of its own level, and the
 ;;   column properties stay with the header, the fit and the sort.
 ;; - A key must stay unique in the whole table.  A window that shows a
@@ -65,13 +77,26 @@
 ;;   the rows whose objects went away.
 ;; - The Kind cell prints the type of the object and the Mode cell a
 ;;   symbol name, so the column vector declares the face of each one.
-;;   The demo paints nothing: the base reads the `:face' of a column
-;;   and propertizes the text that it prints.
+;;   The map demo paints nothing: the base reads the `:face' of a
+;;   column and propertizes the text that it prints.
+;; - The showcase rows hold a `list-demo-entry', a project or one of
+;;   its releases, so every level answers the same cells and the same
+;;   sorters.  The child rows of a project are releases of their own,
+;;   and a release entry holds no tags, homepage, contributors, paths
+;;   or releases, so one detail builder serves both with no flag.
+;; - The slow project starts one timer from `list-row-children' and
+;;   answers :pending, so the base prints the placeholder row until
+;;   `list-mode-set-children' delivers the releases.  A row that
+;;   already holds child rows starts no second timer.
+;; - The showcase needs no `map-extras', because its rows wrap plain
+;;   data.  Only the map demo loads the library.
 
 ;;; Code:
 
 (require 'list-mode)
 (require 'list-mode-map)
+(require 'list-mode-detail)
+(require 'url-parse)
 
 (cl-defstruct (list-demo-row (:include list-map-tree-row)
                              (:constructor list-demo-row-create))
@@ -266,6 +291,355 @@ builtin `map.el' covers no frame, window or buffer."
     (with-current-buffer buffer
       (list-demo-mode)
       (list-demo--refresh))
+    (pop-to-buffer buffer)))
+
+;;; The showcase
+
+(declare-function ts-parse "ts" (string))
+
+(defface list-demo-project
+  '((t :inherit bold))
+  "Face for the name cell of a showcase project."
+  :group 'list)
+
+(defface list-demo-tag
+  '((t :inherit font-lock-string-face))
+  "Face for one tag run of a showcase row."
+  :group 'list)
+
+(defface list-demo-active
+  '((t :inherit success))
+  "Face for the status of an active showcase project."
+  :group 'list)
+
+(defface list-demo-retired
+  '((t :inherit shadow))
+  "Face for the status of a retired showcase project."
+  :group 'list)
+
+(defface list-demo-release
+  '((t :inherit font-lock-constant-face))
+  "Face for the status of a showcase release."
+  :group 'list)
+
+(cl-defstruct (list-demo-entry (:constructor list-demo-entry-create))
+  "One sample project of the showcase table.
+NAME, VERSION, SIZE, STATUS, TAGS, HOMEPAGE, UPDATED, DESCRIPTION,
+CONTRIBUTORS, PATHS and RELEASES describe the project, and STALE
+marks the data behind it as gone.  A release is an entry of its own
+that holds none of the tags, the homepage and the sections."
+  name
+  version
+  size
+  status
+  tags
+  homepage
+  updated
+  description
+  contributors
+  paths
+  releases
+  stale)
+
+(cl-defstruct (list-demo-showcase-row
+               (:include list-row)
+               (:constructor list-demo-showcase-row-create))
+  "Row of the showcase table.
+ENTRY is the `list-demo-entry' that the row prints, and SLOW marks
+the project whose child rows arrive from a timer."
+  entry
+  slow)
+
+;;; Showcase cells
+
+(defun list-demo-showcase--status-face (status)
+  "Return the face that paints STATUS, or nil."
+  (pcase status
+    ("active" 'list-demo-active)
+    ("retired" 'list-demo-retired)
+    ("release" 'list-demo-release)))
+
+(defun list-demo-showcase--tags-cell (tags)
+  "Return the Tags cell of TAGS as one run per tag."
+  (let ((parts nil))
+    (dolist (tag tags)
+      (when parts
+        (setq parts (append parts (list " · " nil))))
+      (setq parts (append parts (list tag 'list-demo-tag))))
+    (apply #'list-cell parts)))
+
+(cl-defmethod list-row-cells ((row list-demo-showcase-row) _columns)
+  "Return the cells of the showcase row ROW."
+  (let ((entry (list-demo-showcase-row-entry row)))
+    (vector (list-demo-entry-name entry)
+            (list-demo-entry-version entry)
+            (if (numberp (list-demo-entry-size entry))
+                (number-to-string (list-demo-entry-size entry))
+              "")
+            (list-demo-entry-status entry)
+            (list-demo-showcase--tags-cell
+             (list-demo-entry-tags entry)))))
+
+(cl-defmethod list-row-cell-faces ((row list-demo-showcase-row))
+  "Return the face of the status cell of ROW."
+  (when-let* ((face (list-demo-showcase--status-face
+                     (list-demo-entry-status
+                      (list-demo-showcase-row-entry row)))))
+    (list (cons "Status" face))))
+
+(cl-defmethod list-row-help-echo ((_row list-demo-showcase-row))
+  "Return the help text of a showcase line."
+  "RET: details, TAB: releases, o: details in another window")
+
+(cl-defmethod list-row-mouse-face ((_row list-demo-showcase-row))
+  "Return the face that marks the name cell of a showcase row."
+  'highlight)
+
+(cl-defmethod list-row-stale-p ((row list-demo-showcase-row))
+  "Return non-nil when the data behind ROW went away."
+  (list-demo-entry-stale (list-demo-showcase-row-entry row)))
+
+(cl-defmethod list-row-visit ((row list-demo-showcase-row))
+  "Show the detail buffer of ROW."
+  (list-detail-show row))
+
+;;; Showcase details
+
+(defun list-demo-showcase--details (entry)
+  "Return the detail map of the sample ENTRY.
+A field whose value is nil stays out, so one builder serves a
+project and one of its releases."
+  (let ((details nil))
+    (cl-flet ((add (label value)
+                (when value
+                  (push (cons label value) details))))
+      (add "Name" (list-demo-entry-name entry))
+      (add "Version" (list-demo-entry-version entry))
+      (add "Size" (when-let* ((size (list-demo-entry-size entry)))
+                    (number-to-string size)))
+      (add "Status" (list-demo-entry-status entry))
+      (add "Homepage" (list-demo-entry-homepage entry))
+      (add "Updated" (list-demo-entry-updated entry))
+      (add "Tags" (list-demo-entry-tags entry))
+      (add "Description" (list-demo-entry-description entry))
+      (add "Contributors"
+           (mapcar (lambda (name) (cons name nil))
+                   (list-demo-entry-contributors entry)))
+      (add "Paths" (list-demo-entry-paths entry))
+      (add "Releases"
+           (mapcar (lambda (release)
+                     (cons (list-demo-entry-version release)
+                           (list-demo-entry-updated release)))
+                   (list-demo-entry-releases entry))))
+    (nreverse details)))
+
+(cl-defmethod list-row-details ((row list-demo-showcase-row))
+  "Return the detail map of ROW."
+  (list-demo-showcase--details (list-demo-showcase-row-entry row)))
+
+;;; Showcase children
+
+(defun list-demo-showcase--release-rows (row)
+  "Return one showcase row per release of the project of ROW."
+  (mapcar (lambda (release)
+            (list-demo-showcase-row-create
+             :key (format "%s/%s" (list-row-key row)
+                          (list-demo-entry-version release))
+             :entry release))
+          (list-demo-entry-releases
+           (list-demo-showcase-row-entry row))))
+
+(cl-defmethod list-row-children ((row list-demo-showcase-row))
+  "Return the release rows of ROW, or :pending after a timer.
+A project answers its releases at once, the slow project answers
+:pending after it starts one timer, and a row that already holds
+child rows starts no second timer."
+  (let ((stored (list-row-child-rows row)))
+    (cond
+     ((consp stored) stored)
+     ((eq stored :pending) :pending)
+     ((list-demo-showcase-row-slow row)
+      (run-at-time 0.7 nil #'list-mode-set-children row
+                   (list-demo-showcase--release-rows row))
+      :pending)
+     (t (list-demo-showcase--release-rows row)))))
+
+;;; Showcase data
+
+(defun list-demo-showcase--updated (string)
+  "Return STRING as a timestamp when `ts' is available, else itself."
+  (if (require 'ts nil t)
+      (ts-parse string)
+    string))
+
+(defun list-demo-showcase--alpha ()
+  "Return the sample entry of the alpha project."
+  (list-demo-entry-create
+   :name "alpha"
+   :version "1.2.3"
+   :size 1200
+   :status "active"
+   :tags '("web" "demo")
+   :homepage (url-generic-parse-url "https://example.com/alpha")
+   :updated (list-demo-showcase--updated "2026-01-02 03:04:05")
+   :description "A web demo of the list-mode library."
+   :contributors '("Ada" "Grace")
+   :paths (list (cons "Directory"
+                      (list-path-create
+                       :path temporary-file-directory
+                       :kind 'directory))
+                (cons "File"
+                      (list-path-create
+                       :path (locate-library "list-mode")
+                       :kind 'file))
+                (cons "Missing"
+                      (list-path-create
+                       :path (expand-file-name
+                              "list-demo-showcase-missing"
+                              temporary-file-directory)
+                       :kind 'missing)))
+   :releases (list (list-demo-entry-create
+                    :name "alpha"
+                    :version "1.2.3"
+                    :size 1200
+                    :status "release"
+                    :updated (list-demo-showcase--updated
+                              "2026-01-02 03:04:05")
+                    :description "Release 1.2.3 of alpha.")
+                   (list-demo-entry-create
+                    :name "alpha"
+                    :version "1.1.0"
+                    :size 900
+                    :status "release"
+                    :updated (list-demo-showcase--updated
+                              "2025-11-20 10:00:00")
+                    :description "Release 1.1.0 of alpha.")
+                   (list-demo-entry-create
+                    :name "alpha"
+                    :version "1.0.0"
+                    :size 500
+                    :status "release"
+                    :updated (list-demo-showcase--updated
+                              "2025-10-01 09:00:00")
+                    :description "Release 1.0.0 of alpha."))))
+
+(defun list-demo-showcase--beta ()
+  "Return the sample entry of the beta project."
+  (list-demo-entry-create
+   :name "beta"
+   :version "0.9.1"
+   :size 42
+   :status "active"
+   :tags '("cli")
+   :homepage (url-generic-parse-url "https://example.com/beta")
+   :updated (list-demo-showcase--updated "2025-12-10 09:00:00")
+   :description "A small command line tool."))
+
+(defun list-demo-showcase--delta ()
+  "Return the sample entry of the delta project."
+  (list-demo-entry-create
+   :name "delta"
+   :version "2.0.0"
+   :size 2500
+   :status "active"
+   :tags '("async" "demo")
+   :homepage (url-generic-parse-url "https://example.com/delta")
+   :updated (list-demo-showcase--updated "2026-02-14 12:30:00")
+   :description "A slow project whose releases arrive from a timer."
+   :releases (list (list-demo-entry-create
+                    :name "delta"
+                    :version "2.0.0"
+                    :size 2500
+                    :status "release"
+                    :updated (list-demo-showcase--updated
+                              "2026-02-14 12:30:00")
+                    :description "Release 2.0.0 of delta.")
+                   (list-demo-entry-create
+                    :name "delta"
+                    :version "1.9.0"
+                    :size 2000
+                    :status "release"
+                    :updated (list-demo-showcase--updated
+                              "2025-12-24 18:00:00")
+                    :description "Release 1.9.0 of delta."))))
+
+(defun list-demo-showcase--gamma ()
+  "Return the sample entry of the gamma project."
+  (list-demo-entry-create
+   :name "gamma"
+   :version "0.1"
+   :size 8
+   :status "retired"
+   :tags '("legacy")
+   :updated (list-demo-showcase--updated "2024-06-01 08:00:00")
+   :description "A retired project that stays as a stale row."
+   :stale t))
+
+(defun list-demo-showcase--project-row (entry &optional slow)
+  "Return the table row of the project ENTRY, slow when SLOW."
+  (list-demo-showcase-row-create
+   :key (list-demo-entry-name entry)
+   :entry entry
+   :slow slow
+   :expandable (and (or slow (list-demo-entry-releases entry)) t)))
+
+(defun list-demo-showcase--rows ()
+  "Return the top-level rows of the showcase table."
+  (list (list-demo-showcase--project-row (list-demo-showcase--alpha))
+        (list-demo-showcase--project-row (list-demo-showcase--beta))
+        (list-demo-showcase--project-row (list-demo-showcase--delta) t)
+        (list-demo-showcase--project-row (list-demo-showcase--gamma))))
+
+;;; Showcase sorters
+
+(defun list-demo-showcase--version-less (first second)
+  "Return non-nil when the version of FIRST precedes that of SECOND."
+  (version< (list-demo-entry-version
+             (list-demo-showcase-row-entry first))
+            (list-demo-entry-version
+             (list-demo-showcase-row-entry second))))
+
+(defun list-demo-showcase--size-less (first second)
+  "Return non-nil when the size of FIRST is smaller than that of SECOND."
+  (< (list-demo-entry-size (list-demo-showcase-row-entry first))
+     (list-demo-entry-size (list-demo-showcase-row-entry second))))
+
+;;; The showcase mode and command
+
+(define-derived-mode list-demo-showcase-mode list-mode "List-Showcase"
+  "Tour the features of `list-mode' in one table.
+
+The table sorts by name, by version and by size, paints a column, a
+status cell and a cell run, and carries mouse help.  TAB expands
+alpha at once and delta after a moment, and gamma is stale, so the
+base dims it and refuses every command.  RET opens the detail
+buffer of the row, with the typed URL, path and timestamp values,
+the sections, the counts, the folds and the value actions of the
+detail layer.  The command `list-demo-showcase' opens the table."
+  :interactive nil
+  (setq-local list-mode-columns
+              [("Name" 18 t :face list-demo-project)
+               ("Version" 8 list-demo-showcase--version-less)
+               ("Size" 6 list-demo-showcase--size-less :right-align t)
+               ("Status" 9 t)
+               ("Tags" 0 nil)])
+  (setq-local list-mode-default-sort-key '("Name"))
+  (list-mode-init))
+
+;;;###autoload
+(defun list-demo-showcase ()
+  "Show a table that tours the features of `list-mode'.
+
+The table sorts, expands a row at once and another after a moment,
+dims a stale row, paints a column, a status cell and a run inside a
+cell, and carries mouse help.  RET opens the detail buffer of the
+row, with the typed values, sections, counts, folds and value
+actions of the detail layer.  The table needs no optional library."
+  (interactive)
+  (let ((buffer (get-buffer-create "*list-demo-showcase*")))
+    (with-current-buffer buffer
+      (list-demo-showcase-mode)
+      (list-mode-set-rows (list-demo-showcase--rows)))
     (pop-to-buffer buffer)))
 
 (provide 'list-mode-demo)

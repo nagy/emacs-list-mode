@@ -332,11 +332,19 @@ A JSON row is a leaf today.
 
 * Demo
 
+Two commands tour the package.
+
 ~M-x list-demo~ prints a map-backed table of the live frames, their windows and the buffer of each window, with every cell read through ~map-elt~.
 It needs ~map-extras~ on the load path, because builtin ~map.el~ covers no frame, window or buffer; the package itself does not depend on it.
 ~TAB~ expands a frame into its windows and a window into the buffer that it displays, ~RET~ selects the frame or the window or shows the buffer, and ~g~ reads the tree again.
 A frame, a window or a buffer that dies leaves a stale row, which the table dims until a refresh reads the tree again; ~auto-revert-mode~ in the table buffer does that for you.
 The demo answers ~list-row-stale-p~ with ~frame-live-p~, ~window-live-p~ and ~buffer-live-p~, so the row of a killed window still prints its cells but refuses to expand.
+
+~M-x list-demo-showcase~ is the tour of the features, and it needs no optional library.
+Its four sample projects sort by name, by version and by size, and the columns paint a face, the rows paint the face of their status cell, and the Tags cell is a list of ~list-cell~ runs.
+~TAB~ expands alpha at once and delta after a moment, gamma is stale, so the table dims it and refuses to expand it, and ~RET~ opens the detail buffer of a row.
+That buffer carries a typed URL, typed paths and timestamp values, with sections that count their entries, folds and the value actions of the detail layer.
+A timestamp paints as a time when ~ts~ is loaded, and stays the plain string otherwise.
 
 * Expansion
 
@@ -503,6 +511,6 @@ emacs --batch -L . -L test -L "$EVIL_LOAD_PATH" -L "$TS_LOAD_PATH" \
   -f ert-run-tests-batch-and-exit
 #+end_src
 
-The builtin-object tests of the map row and the demo suite load ~map-extras~ when it is on the load path, and skip otherwise.
+The builtin-object tests of the map row and the map demo load ~map-extras~ when it is on the load path, and skip otherwise; the showcase tests need no optional library.
 The timestamp test of the value suite skips without ~ts~ on the load path.
 The JSON suite runs a ~sh~ one-liner, so it needs a POSIX shell and nothing else.

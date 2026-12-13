@@ -103,12 +103,22 @@
 
 ;;; Type layers
 
+(defun list-mode-value-test--unload-layer (feature)
+  "Unload FEATURE and forget the method that its layer installed.
+`unload-feature' removes the method from the generic but leaves the
+dispatcher that cached it, so a suite that rendered a value of the
+type first would reuse the method and never load the layer again."
+  (when (featurep feature)
+    (unload-feature feature t))
+  (let ((generic (cl-generic-ensure-function 'list-value-text 'noerror)))
+    (when generic
+      (defalias 'list-value-text (cl--generic-make-function generic)))))
+
 (ert-deftest list-mode-value-loads-the-url-layer-on-demand ()
   "The URL layer loads on the first URL and not at the load of the base."
   (unwind-protect
       (progn
-        (when (featurep 'list-mode-url)
-          (unload-feature 'list-mode-url t))
+        (list-mode-value-test--unload-layer 'list-mode-url)
         (should-not (featurep 'list-mode-url))
         (should (equal "https://example.com/"
                        (list-value-text
@@ -121,8 +131,7 @@
   (skip-unless (require 'ts nil t))
   (unwind-protect
       (progn
-        (when (featurep 'list-mode-ts)
-          (unload-feature 'list-mode-ts t))
+        (list-mode-value-test--unload-layer 'list-mode-ts)
         (should-not (featurep 'list-mode-ts))
         (should (stringp (list-value-text (ts-now))))
         (should (featurep 'list-mode-ts)))
