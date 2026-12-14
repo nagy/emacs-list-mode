@@ -145,26 +145,34 @@ A row answers `list-row-details` with a map, and `list-mode-show-detail`
 (`d`) prints it in a `list-detail-mode` buffer, which derives
 `magit-section-mode`.  The command and `list-detail-show` refuse a stale
 row as a visit does.  The walk takes its
-shape from the type of each value: a container map is a section whose
-heading names the key and the count, a sequence joins its rendered
-elements, and any other value is a field line.  A nil value in a section
+shape from the type of each value: every map entry is a child section of
+the section that holds the map, a container map is a heading section
+whose heading names the key and the count, a sequence joins its
+rendered elements, and any other value is a field line.  A scalar or
+nil entry is a headingless leaf section, as a file line is a leaf
+section of a magit status section, so it carries a section identity but
+has no `content` marker and cannot fold.  A nil value in a section
 prints its key alone, the labels of the top map share one column, and
-the keys of the items of a section align within it.  A section heading
-starts on a blank line, as one section of a magit status buffer follows
-the next, and the buffer holds none above its first line.
+the keys of the items of a section align within it.  The top map sits
+in one root section, and its field lines are child sections of that
+root.  A section heading starts on a blank line, as one section of a
+magit status buffer follows the next, and the buffer holds none above
+its first line.
 `list-detail-keys`
 answers the display order, and `list-detail-map-p` is the strict
 container test.  A section is a `magit-section' section:
-`magit-insert-section` wraps its heading and its body,
-`magit-insert-heading` writes the heading and its count, paints them
-with `magit-section-heading` and `magit-section-child-count`, and sets
-`content` to the line where the body starts.  `magit-section-mode`
-supplies `TAB`,
-the mouse, `M-n` and `M-p`, `^` and the level commands.  The visibility
-cache of `magit-section` keys a fold by the key path of the section, so
-a reprint keeps it and the mode owns no fold table.
+`magit-insert-section` wraps a heading section with its heading and
+body, `magit-insert-heading` writes the heading and its count, paints
+them with `magit-section-heading` and `magit-section-child-count`, and
+sets `content` to the line where the body starts.  A leaf entry sits in
+`magit-insert-section` without `magit-insert-heading`, so it has no
+`content` marker.  `magit-section-mode` supplies `TAB`, the mouse,
+`M-n` and `M-p`, `^` and the level commands.  The visibility cache of
+`magit-section` keys a fold by the key path of the section, so a
+reprint keeps it and the mode owns no fold table.
 `list-detail-render` finds the section that held point by
-`magit-section-ident`, so point returns to its heading.  `n` and `p`
+`magit-section-ident`, so point returns to its heading or leaf line.
+`n` and `p`
 move to the next and the previous line, as the keys that
 `tabulated-list-mode` gives a table, and evil keeps `j`, `k` and `n`
 for its own motions in the normal state.
@@ -412,10 +420,18 @@ in both buffers.
 - `list-detail-map-p` is the strict container test and never `mapp`, for
   the reason above.  `nil` is the empty alist, so an empty section is a
   hash table.
-- The detail walk infers the shape: a container map is a section, a
-  sequence joins, a nil value in a section prints its key alone, and any
-  other value is a field.  A consumer declares no field list, no section
-  list and no count.
+- The detail walk infers the shape: a container map is a heading
+  section, a sequence joins, a nil value in a section prints its key
+  alone, and any other value is a field.  A consumer declares no field
+  list, no section list and no count.
+- Every map entry is a child section, as an item of a magit status
+  section is a section of its own.  A container map entry is a heading
+  section with a `content` marker; a scalar or nil entry is a headingless
+  leaf section with no `content` marker, so it cannot fold.  The count in
+  a heading is the number of child sections, and the key path of an entry
+  includes the entry key, so a leaf has an identifier of its own and
+  point returns to it.  Blank separator lines belong to the parent or
+  root section, not to either neighbor.
 - The labels of the top map align in one column across the whole buffer,
   and the keys of the items of a section align within that section.
   A section of the top map is flush; a section within a section indents
@@ -424,14 +440,16 @@ in both buffers.
   heading starts on a blank line, and a buffer holds none above its
   first line or below its last.
 - A fold belongs to `magit-section', never to this package.  The render
-  wraps the detail map in one root section and every section in
-  `magit-insert-section`, and calls `magit-insert-heading`, which
-  writes the heading with its count and sets the `content` slot to a
-  marker, because that slot is where folding starts and a heading that
-  grows would leave an integer behind.  The heading and its count paint
-  in `magit-section-heading` and `magit-section-child-count`, so a
-  theme styles them as it styles Magit, and the detail layer declares
-  no heading face of its own.  The mode derives
+  wraps the detail map in one root section, wraps every map entry in a
+  child section through `magit-insert-section`, and calls
+  `magit-insert-heading` for a heading section, which writes the heading
+  with its count and sets the `content` slot to a marker, because that
+  slot is where folding starts and a heading that grows would leave an
+  integer behind.  A leaf entry gets no heading and no `content`
+  marker.  The heading and its count paint in
+  `magit-section-heading` and `magit-section-child-count`, so a theme
+  styles them as it styles Magit, and the detail layer declares no
+  heading face of its own.  The mode derives
   `magit-section-mode`, so its keymap, mouse, motions and level commands
   reach the buffer, and the visibility cache of the library keeps a fold
   across a reprint by the key path.  The mode turns
@@ -450,10 +468,11 @@ in both buffers.
   that shows another row inherits no fold: with
   `magit-section-preserve-visibility' nil the insert copies the visibility
   of the old tree, not of the cache, and that tree belongs to the old row.
-- `magit-insert-section` names a section on child sections alone, so the
-  render names `magit-root-section` on every position that names none.
-  Without it a region that begins on a field line reads a nil section,
-  and `magit-section-post-command-hook` signals and Emacs drops it from
+- `magit-insert-section` does not name the root on any position, so the
+  render names `magit-root-section` on every position that names no
+  section.
+  Without it a blank separator line reads a nil section, and
+  `magit-section-post-command-hook` signals and Emacs drops it from
   `post-command-hook`, while the level commands signal too.
 - The detail line does not wrap: `magit-section-mode` truncates.  A
   reader who wants wrapped values turns on `visual-line-mode`.

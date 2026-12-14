@@ -196,13 +196,59 @@ Point starts at the beginning of the buffer."
     (should (equal "a:    1\n日本: 2\n" (list-mode-detail-test--text)))))
 
 (ert-deftest list-mode-detail-names-every-line-with-its-section ()
-  "A line of a section names that section through `magit-section'."
+  "Every line names its own section through `magit-section'."
   (list-mode-detail-test--with-detail list-mode-detail-test--sample
-    (search-forward "Bob")
-    (should (equal '("Maintainers")
-                   (oref (magit-current-section) value)))
     (goto-char (point-min))
-    (should-not (oref (magit-current-section) value))))
+    (let ((section (magit-current-section)))
+      (should (equal '("Name") (oref section value)))
+      (should-not (oref section content)))
+    (search-forward "Maintainers")
+    (beginning-of-line)
+    (let ((section (magit-current-section)))
+      (should (equal '("Maintainers") (oref section value)))
+      (should (oref section content)))
+    (search-forward "Bob")
+    (let ((section (magit-current-section)))
+      (should (equal '("Maintainers" "Bob") (oref section value)))
+      (should-not (oref section content)))))
+
+(ert-deftest list-mode-detail-makes-every-entry-a-section ()
+  "Every entry is a child section, and only a container map has a heading.
+The release lines become leaf sections of the Releases section, as the
+file lines of a magit status buffer are leaf sections of their
+section."
+  (list-mode-detail-test--with-detail
+      '(("Releases" . (("2.0.0" . "2026-02-14")
+                        ("1.9.0" . "2025-12-24"))))
+    (goto-char (point-min))
+    (let ((releases (magit-current-section)))
+      (should (equal '("Releases") (oref releases value)))
+      (should (oref releases content))
+      (should (equal '(("Releases" "2.0.0")
+                       ("Releases" "1.9.0"))
+                     (mapcar (lambda (section) (oref section value))
+                             (oref releases children))))
+      (should-not (cl-some (lambda (section) (oref section content))
+                           (oref releases children))))
+    (search-forward "1.9.0")
+    (beginning-of-line)
+    (should (equal '("Releases" "1.9.0")
+                   (oref (magit-current-section) value)))
+    (magit-section-up)
+    (should (looking-at-p "Releases"))))
+
+(ert-deftest list-mode-detail-moves-between-entries-as-siblings ()
+  "`M-n' and `M-p' step between sibling entry sections."
+  (list-mode-detail-test--with-detail
+      '(("Releases" . (("2.0.0" . "a") ("1.9.0" . "b"))))
+    (search-forward "2.0.0")
+    (beginning-of-line)
+    (should (eq #'magit-section-forward-sibling
+                (key-binding (kbd "M-n"))))
+    (call-interactively (key-binding (kbd "M-n")))
+    (should (looking-at-p "1.9.0"))
+    (call-interactively (key-binding (kbd "M-p")))
+    (should (looking-at-p "2.0.0"))))
 
 ;;; Folding
 
@@ -254,21 +300,24 @@ Point starts at the beginning of the buffer."
                             (overlay-get overlay 'invisible))
                           (overlays-in (point-min) (point-max))))))))
 
-(ert-deftest list-mode-detail-names-the-root-on-every-position ()
-  "A field line and a blank line still name the root section.
+(ert-deftest list-mode-detail-names-a-section-on-every-position ()
+  "A blank line still names the root section.
 `magit-section' names a child section alone, so the mode names the
-root on the gaps, or a region that starts on a field line reads no
+root on the gaps, or a region that starts on a blank line reads no
 section and signals."
   (list-mode-detail-test--with-detail list-mode-detail-test--sample
     (let ((position (point-min)))
       (while (< position (point-max))
         (should (magit-section-at position))
-        (setq position (1+ position))))))
+        (setq position (1+ position))))
+    (goto-char (point-min))
+    (forward-line 2)
+    (should (eq magit-root-section (magit-section-at)))))
 
 (ert-deftest list-mode-detail-reads-a-region-from-a-field-line ()
-  "A region from a field line into a section signals nothing.
-The root section is no sibling of a child, so the region is not a
-valid selection, but every position names a section and the hook of
+  "A region from a field leaf below a section signals nothing.
+The far end lies below another section, so the region is not a valid
+sibling selection, but every position names a section and the hook of
 `magit-section' therefore reads none of them as nil."
   (list-mode-detail-test--with-detail list-mode-detail-test--sample
     (goto-char (point-min))
@@ -280,6 +329,17 @@ valid selection, but every position names a section and the hook of
     (should-not (magit-region-sections))
     (let ((magit-section-pre-command-section nil))
       (run-hooks 'post-command-hook))))
+
+(ert-deftest list-mode-detail-selects-sibling-fields-as-sections ()
+  "A region over two field lines selects them as sibling sections."
+  (list-mode-detail-test--with-detail list-mode-detail-test--sample
+    (goto-char (point-min))
+    (set-mark (point))
+    (search-forward "Version: 1.0")
+    (activate-mark)
+    (should (equal '(("Name") ("Version"))
+                   (mapcar (lambda (section) (oref section value))
+                           (magit-region-sections))))))
 
 (ert-deftest list-mode-detail-reprint-restores-the-section-heading ()
   "A reprint returns point to a heading that moved down.
@@ -298,6 +358,25 @@ adds, so this test pins the identifier restore."
             (cons (cons "Extra" "x") map))
       (list-detail-revert)
       (should (looking-at-p "Maintainers")))))
+
+(ert-deftest list-mode-detail-reprint-keeps-point-on-a-leaf-entry ()
+  "A reprint returns point to a leaf entry that moved down.
+The leaf has an identifier of its own, so the restore does not fall
+back to the old line."
+  (let* ((map (list (cons "Maintainers"
+                          (list (cons "Alice" nil)
+                                (cons "Bob" nil)))))
+         (row (list-map-row-create :key "k" :object map)))
+    (with-temp-buffer
+      (list-detail-mode)
+      (setq-local list-detail-row row)
+      (list-detail-render)
+      (search-forward "Bob")
+      (beginning-of-line)
+      (setf (list-map-row-object row)
+            (cons (cons "Extra" "x") map))
+      (list-detail-revert)
+      (should (looking-at-p "Bob")))))
 
 (ert-deftest list-mode-detail-shows-another-row-without-its-folds ()
   "A reused buffer starts unfolded for the next row.

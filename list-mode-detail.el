@@ -38,10 +38,13 @@
 ;;
 ;;   A value that is a container map is a section.  Its heading names
 ;;   the key and the number of entries, its lines print one entry per
-;;   line, and an entry whose value is nil prints its key alone.
+;;   line, and an entry whose value is nil prints its key alone.  Every
+;;   entry is a child section of the map that holds it, as an item of a
+;;   magit status section is a section of its own.
 ;;
 ;;   Any other value is a field line, with the key as a padded label
-;;   ending in a colon and the value rendered by its type.
+;;   ending in a colon and the value rendered by its type.  The field
+;;   line is a leaf section of the root.
 ;;
 ;;   A value that is a sequence joins its rendered elements with a
 ;;   comma, so a list of licenses stays on one line.
@@ -70,15 +73,19 @@
 ;;   wraps its heading and its body, `magit-insert-heading' writes the
 ;;   heading with its count, paints them with `magit-section-heading'
 ;;   and `magit-section-child-count', and sets `content' to the line
-;;   where the body starts.  `magit-section-mode' supplies the toggle on
-;;   TAB, the mouse, the section motions and the level commands.  The
-;;   visibility cache of `magit-section' keys a fold by the key path of
-;;   the section, so a reprint keeps it and the mode owns no fold table.
-;;   `list-detail-render' finds the section that held point by its
-;;   identifier, so point returns to the heading that it was on.  The
-;;   mode turns off `magit-section-highlight-current', because the
-;;   highlight of the library paints a whole section with a background
-;;   and covers the faces of the values.
+;;   where the body starts.  A container map entry becomes such a
+;;   heading section, and any other map entry becomes a leaf section
+;;   without a heading or a `content' marker, so it has an identity in
+;;   the section tree but cannot fold.  `magit-section-mode' supplies
+;;   the toggle on TAB, the mouse, the section motions and the level
+;;   commands.  The visibility cache of `magit-section' keys a fold by
+;;   the key path of the section, so a reprint keeps it and the mode
+;;   owns no fold table.  `list-detail-render' finds the section that
+;;   held point by its identifier, so point returns to the heading or
+;;   leaf that it was on.  The mode turns off
+;;   `magit-section-highlight-current', because the highlight of the
+;;   library paints a whole section with a background and covers the
+;;   faces of the values.
 ;; - The buffer paints through text properties.  Every line carries both
 ;;   the `face' property and the `font-lock-face' property: font-lock
 ;;   unfontifies `face' when it runs, and `font-lock-face' reaches the
@@ -246,40 +253,54 @@ buffer without font-lock displays `face' alone."
     (insert "\n")
     (list-detail--keep-faces start (point))))
 
+(defun list-detail--insert-leaf (path &rest parts)
+  "Insert a leaf section at PATH containing one line of PARTS.
+A leaf section has no heading and no `content' marker, so it cannot
+fold, but it gives its line an identity in the section tree."
+  (magit-insert-section (magit-section path)
+    (apply #'list-detail--insert-line parts)))
+
 (defun list-detail--insert-fields (map)
-  "Insert MAP as field lines.
-The labels align in one column across the buffer, and a value that is
-a container map prints as a section instead."
+  "Insert MAP as field sections.
+The labels align in one column across the buffer.  Each entry is a
+child section of the root: a container map prints as a heading
+section, and any other value prints as a headingless leaf section."
   (let ((width (list-detail--label-width map)))
     (dolist (key (list-detail-keys map))
-      (let ((value (map-elt map key)))
+      (let ((value (map-elt map key))
+            (path (list key)))
         (if (list-detail-map-p value)
-            (list-detail--insert-section key value (list key) 0)
+            (list-detail--insert-section key value path 0)
           (let ((label (list-detail--label key)))
-            (list-detail--insert-line
+            (list-detail--insert-leaf
+             path
              (propertize label 'face 'list-detail-label)
              (make-string (max 1 (1+ (- width (string-width label)))) ?\s)
              (list-detail--value-text value))))))))
 
 (defun list-detail--insert-items (map path indent)
-  "Insert MAP as item lines at PATH and INDENT.
+  "Insert MAP as item sections at PATH and INDENT.
 PATH is the key path of the section and INDENT is the column that its
-lines start at.  An entry whose value is a container map prints as a
-section of its own."
+lines start at.  Each entry is a child section: a container map prints
+as a heading section of its own, and any other value prints as a
+headingless leaf section."
   (let ((width (list-detail--item-width map)))
     (dolist (key (list-detail-keys map))
-      (let ((value (map-elt map key)))
+      (let ((value (map-elt map key))
+            (entry-path (append path (list key))))
         (cond
          ((list-detail-map-p value)
-          (list-detail--insert-section key value (append path (list key))
+          (list-detail--insert-section key value entry-path
                                        (+ indent list-detail-indent)))
          ((null value)
-          (list-detail--insert-line
+          (list-detail--insert-leaf
+           entry-path
            (make-string indent ?\s)
            (list-detail--key-text key)))
          (t
           (let ((text (list-detail--key-text key)))
-            (list-detail--insert-line
+            (list-detail--insert-leaf
+             entry-path
              (make-string indent ?\s)
              text
              (make-string (max 1 (1+ (- width (string-width text)))) ?\s)
@@ -306,9 +327,8 @@ section folds through `magit-section'."
 (defun list-detail--name-root ()
   "Name `magit-root-section' on every line that names no section.
 `magit-insert-section' sets the property on child sections alone, so
-a field line and a blank line of the top map would belong to no
-section, and the region and level commands of `magit-section' would
-read a nil section there."
+a blank line of the top map would belong to no section, and the region
+and level commands of `magit-section' would read a nil section there."
   (let ((position (point-min)))
     (while (< position (point-max))
       (let ((next (or (next-single-property-change position 'magit-section)
@@ -322,9 +342,9 @@ read a nil section there."
   "Print the details of the current row into the buffer.
 MAP defaults to the answer of `list-row-details', so a command that
 calls this function prints the answer of the moment.  Point returns
-to the heading of the section that held it, or to its line when it
-held none.  The render keeps both face properties, so font-lock that
-unfontifies `face' leaves the text painted."
+to the section that held it, or to its line when it held none.  The
+render keeps both face properties, so font-lock that unfontifies
+`face' leaves the text painted."
   (list-detail--check-row)
   (let* ((map (or map (list-row-details list-detail-row)))
          (inhibit-read-only t)
@@ -364,7 +384,7 @@ unfontifies `face' leaves the text painted."
 Do not invoke this mode directly.  `list-detail-show' installs the
 row and prints the buffer, and `g' prints the details again.  A field
 whose value is a typed value answers `RET' and a click through
-`list-value-visit', and `TAB' folds the section at point through
+`list-value-visit', and `TAB' folds a heading section at point through
 `magit-section-mode'.  The buffer starts with no folds, so it shows
 the same sections whichever row it held before.  The section at point
 keeps no background, because the whole-section highlight of
