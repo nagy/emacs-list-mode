@@ -112,7 +112,7 @@ as a list.  A section below a section indents to show the depth."
   :group 'list)
 
 (defface list-detail-label
-  '((t :inherit font-lock-variable-name-face))
+  '((t :inherit (package-help-section-name bold)))
   "Face for the label of a detail field."
   :group 'list)
 
