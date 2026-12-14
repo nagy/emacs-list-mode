@@ -81,7 +81,7 @@ The default one is `list-value-text`, which renders a typed value and keeps its 
 _Avoid_: Renderer, printer
 
 **Typed value**:
-An object that renders through `list-value-text`, such as a `url` record, a `list-path` or a `ts` timestamp.
+An object that renders through `list-value-text`, such as a `url` record, a `list-path`, a `list-link` or a `ts` timestamp.
 Its method answers the text, which may be shortened for display, keeps the value under the `list-value` text property and adds the face and the action that the type deserves, so a command never parses the printed text.
 _Avoid_: Value type, rich text, object
 
@@ -89,6 +89,11 @@ _Avoid_: Value type, rich text, object
 The `list-path` record of a file name, an optional position and a `kind`.
 The renderer abbreviates the name, shortens it through `tired-shorten-path` when tired is loaded, paints a directory in `list-value-directory` and a missing path in `list-value-missing`, and leaves a file that exists to the face of its column.
 _Avoid_: File value, filename value
+
+**Link value**:
+The `list-link` record of printed text, an action and optional help text.
+The renderer keeps the text properties, paints an unfaced text run in `link` and calls the action when the link is visited.
+_Avoid_: Button, clickable text
 
 **Value action**:
 What `list-value-visit` opens for a typed value, and the `RET` key and the click of a detail buffer reach it.

@@ -64,7 +64,10 @@
 ;;   which is what a reader compares, and the keys of the entries of a
 ;;   section align within that section, because a section names its
 ;;   own items.  A nil value in a section prints the key alone, so a
-;;   group of names needs no second shape.
+;;   group of names needs no second shape.  A string key prints as
+;;   written, so it keeps the text properties that the mode put on it.
+;;   A key that carries a `list-value' property therefore visits and
+;;   copies like a value, and an item label can be a link.
 ;; - A section heading starts on a blank line, as the sections of a
 ;;   magit status buffer do, so a reader sees where one section ends
 ;;   and the next begins.  The buffer holds no blank line above its

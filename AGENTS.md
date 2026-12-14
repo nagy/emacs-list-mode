@@ -25,8 +25,8 @@ License: AGPL-3.0-or-later.
   `M-x list-demo-showcase` tour of the library, which needs no optional
   layer.
 - `list-mode-value.el` — the typed value protocol, `list-value-text`
-  and its family, the `list-path` record, the type layers and the
-  `thing-at-point` providers.
+  and its family, the `list-path` and `list-link` records, the type
+  layers and the `thing-at-point` providers.
 - `list-mode-url.el` — the layer that prints a `url` record as a link.
 - `list-mode-detail.el` — the detail buffer, `list-detail-mode`, the
   map walk with its sections and counts, the folds and the command that
@@ -130,7 +130,9 @@ headers name neither dependency.  `list-value-visit` opens it, `list-value-thing
 names it for `thing-at-point`, and `list-value--install-things` adds
 the `url` and `filename` providers, with their bounds and motion
 providers, to a table buffer and to a detail buffer alike.
-`list-path` is a small record of a file name, a line and a column.
+`list-path` is a small record of a file name, a line and a column,
+and `list-link` pairs printed text with an action that
+`list-value-visit` calls.
 The map row renders its cells through `list-value-text`, so a URL or
 a path prints as a link without a formatter of its own.  A JSON row
 keeps its own cell formatter and renders its detail values through the
@@ -153,7 +155,9 @@ nil entry is a headingless leaf section, as a file line is a leaf
 section of a magit status section, so it carries a section identity but
 has no `content` marker and cannot fold.  A nil value in a section
 prints its key alone, the labels of the top map share one column, and
-the keys of the items of a section align within it.  The top map sits
+the keys of the items of a section align within it.  A string key
+prints as written and keeps its text properties, so a key carrying a
+`list-value` property answers `RET` and a click like a value.  The top map sits
 in one root section, and its field lines are child sections of that
 root.  A section heading starts on a blank line, as one section of a
 magit status buffer follows the next, and the buffer holds none above
@@ -495,6 +499,11 @@ in both buffers.
   a directory paints as Dired paints it before Dired loads.  A file that
   exists keeps the face of its column, as the reader's tooling paints
   it.  A caller that stats once sets `kind` and pays no stat at print.
+- A `list-link` keeps the text properties of its text, paints only the
+  runs without a face in `link`, and its `list-value-visit` calls its
+  action.  A string key of a detail map keeps the properties that a
+  mode puts on it, so a key carrying a `list-value` property, such as a
+  link, visits and copies like a value.
 - A display text may shorten: `buffer-url-pretty-print` for a URL and
   `tired-shorten-path` for a path, each guarded with `fboundp`.  The
   `list-value` property keeps the real value, so a shortened label

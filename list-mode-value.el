@@ -68,6 +68,10 @@
 ;;   none, so a store path that no build reached paints as missing and
 ;;   a directory paints as a directory.  A caller that stats once sets
 ;;   `kind' and pays no stat at print.
+;; - A link carries its printed text and an action.  Its text keeps
+;;   the properties that it already has, and a run without a face takes
+;;   `link', so a mode paints a button with its own face when it wants
+;;   one and pays no face declaration otherwise.
 ;; - The display text of a URL and of a path is shortened the way the
 ;;   rest of the reader's Emacs shortens one: `buffer-url-pretty-print'
 ;;   for a URL and `tired-shorten-path' for a path, each guarded with
@@ -314,6 +318,54 @@ reader's tooling paints them."
 (cl-defmethod list-value-things ((value list-path))
   "Return VALUE as the file that `thing-at-point' names."
   (list (cons 'filename (list-path-path value))))
+
+;;; Links
+
+(cl-defstruct (list-link (:constructor list-link-create))
+  "Value that prints TEXT and calls ACTION when visited.
+TEXT is the printed text, which may carry text properties such as
+a face.  ACTION is a function of no arguments called by
+`list-value-visit'.  HELP is the help text of the link, or nil."
+  text action help)
+
+(defun list-value--paint-unfaced (text face)
+  "Return TEXT with FACE on every run that names no face.
+A run that carries `face' or `font-lock-face' already has a face, so
+the function leaves it alone."
+  (let ((position 0)
+        (end (length text)))
+    (while (< position end)
+      (let* ((next-face (or (next-single-property-change
+                             position 'face text end)
+                            end))
+             (next-lock (or (next-single-property-change
+                             position 'font-lock-face text end)
+                            end))
+             (next (min next-face next-lock)))
+        (unless (or (get-text-property position 'face text)
+                    (get-text-property position 'font-lock-face text))
+          (put-text-property position next 'face face text))
+        (setq position next))))
+  text)
+
+(cl-defmethod list-value-text ((value list-link))
+  "Return the text of the link VALUE with its link properties.
+The text keeps the properties of its source, and gains `list-value'
+naming VALUE, `mouse-face', `follow-link', `help-echo' when HELP
+names one, and `face' `link' on any run that has none."
+  (let* ((text (copy-sequence (list-link-text value)))
+         (end (length text)))
+    (list-value--paint-unfaced text 'link)
+    (put-text-property 0 end 'list-value value text)
+    (put-text-property 0 end 'mouse-face 'highlight text)
+    (put-text-property 0 end 'follow-link t text)
+    (when-let* ((help (list-link-help value)))
+      (put-text-property 0 end 'help-echo help text))
+    text))
+
+(cl-defmethod list-value-visit ((value list-link))
+  "Call the action of the link VALUE."
+  (funcall (list-link-action value)))
 
 ;;; thing-at-point
 

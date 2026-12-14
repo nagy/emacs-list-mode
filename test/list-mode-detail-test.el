@@ -424,6 +424,21 @@ neither mechanism of `magit-section' carries a fold over."
 
 ;;; Actions
 
+(ert-deftest list-mode-detail-visits-a-link-key ()
+  "A string key keeps its text properties, so a link key visits."
+  (let* ((calls 0)
+         (link (list-link-create
+                :text "alpha"
+                :action (lambda () (setq calls (1+ calls)))))
+         (key (propertize "alpha" 'list-value link))
+         (map (list (cons "Items" (list (cons key nil))))))
+    (list-mode-detail-test--with-detail map
+      (search-forward "alpha")
+      (goto-char (match-beginning 0))
+      (should (eq link (list-value-at-point)))
+      (list-detail-visit-value)
+      (should (= calls 1)))))
+
 (ert-deftest list-mode-detail-visits-the-value-at-point ()
   "The visit command opens the value of the text at point."
   (let ((opened nil)

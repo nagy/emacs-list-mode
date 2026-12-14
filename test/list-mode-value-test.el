@@ -287,6 +287,52 @@ type first would reuse the method and never load the layer again."
       (forward-thing 'filename)
       (should (eobp)))))
 
+;;; Links
+
+(ert-deftest list-mode-value-link-text ()
+  "A link prints its text with the value and the link properties."
+  (let* ((called nil)
+         (link (list-link-create
+                :text "open"
+                :action (lambda () (setq called t))))
+         (text (list-value-text link)))
+    (should (equal "open" text))
+    (should (eq link (get-text-property 0 'list-value text)))
+    (should (eq 'link (get-text-property 0 'face text)))
+    (should (eq 'highlight (get-text-property 0 'mouse-face text)))
+    (should (eq t (get-text-property 0 'follow-link text)))
+    (list-value-visit link)
+    (should called)))
+
+(ert-deftest list-mode-value-link-keeps-face-and-help ()
+  "A link keeps its own face and carries its help text."
+  (let* ((link (list-link-create
+                :text (propertize "open" 'face 'bold)
+                :action #'ignore
+                :help "Open the thing"))
+         (text (list-value-text link)))
+    (should (eq 'bold (get-text-property 0 'face text)))
+    (should (equal "Open the thing"
+                   (get-text-property 0 'help-echo text)))))
+
+(ert-deftest list-mode-value-link-paints-unfaced-runs ()
+  "A link paints only the runs whose text names no face."
+  (let* ((link (list-link-create
+                :text (concat "a" (propertize "b" 'face 'bold))
+                :action #'ignore))
+         (text (list-value-text link)))
+    (should (eq 'link (get-text-property 0 'face text)))
+    (should (eq 'bold (get-text-property 1 'face text)))))
+
+(ert-deftest list-mode-value-link-keeps-a-font-lock-face-run ()
+  "A link leaves a run that carries only `font-lock-face' alone."
+  (let* ((link (list-link-create
+                :text (propertize "open" 'font-lock-face 'bold)
+                :action #'ignore))
+         (text (list-value-text link)))
+    (should (eq 'bold (get-text-property 0 'font-lock-face text)))
+    (should-not (get-text-property 0 'face text))))
+
 ;;; Timestamps
 
 (ert-deftest list-mode-value-ts-text ()
