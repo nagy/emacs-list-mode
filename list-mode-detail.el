@@ -68,6 +68,11 @@
 ;;   written, so it keeps the text properties that the mode put on it.
 ;;   A key that carries a `list-value' property therefore visits and
 ;;   copies like a value, and an item label can be a link.
+;; - One recursive walk prints the top fields and every nested item.
+;;   It measures one aligned key column per map, prints a scalar as a
+;;   leaf section, and recurses through a container's heading section.
+;;   The top map uses field labels and flush sections; a section body
+;;   aligns its items and indents child sections by `list-detail-indent`.
 ;; - A section heading starts on a blank line, as the sections of a
 ;;   magit status buffer do, so a reader sees where one section ends
 ;;   and the next begins.  The buffer holds no blank line above its
@@ -203,21 +208,25 @@ as \"Store path\"."
   (declare (pure t) (side-effect-free t))
   (concat (list-detail--key-text key) ":"))
 
-(defun list-detail--label-width (map)
-  "Return the width of the field labels of MAP, in columns."
-  (let ((width 0))
-    (dolist (key (list-detail-keys map))
-      (unless (list-detail-map-p (map-elt map key))
-        (setq width (max width (string-width (list-detail--label key))))))
-    width))
+(defun list-detail--entry-text (key label-p)
+  "Return KEY as the text of an entry.
+LABEL-P non-nil names a top-level field label, which ends in a
+colon.  A string key prints as written and keeps its text
+properties."
+  (declare (pure t) (side-effect-free t))
+  (if label-p (list-detail--label key) (list-detail--key-text key)))
 
-(defun list-detail--item-width (map)
-  "Return the width of the item keys of MAP, in columns."
+(defun list-detail--entry-width (map label-p)
+  "Return the width of the entry keys of MAP, in columns.
+LABEL-P non-nil measures field labels with their colon, otherwise
+item keys.  A container map value becomes a heading and takes no
+column."
   (let ((width 0))
     (dolist (key (list-detail-keys map))
       (unless (list-detail-map-p (map-elt map key))
-        (setq width (max width (string-width
-                                (list-detail--key-text key))))))
+        (setq width
+              (max width
+                   (string-width (list-detail--entry-text key label-p))))))
     width))
 
 (defun list-detail--check-row ()
@@ -263,51 +272,35 @@ fold, but it gives its line an identity in the section tree."
   (magit-insert-section (magit-section path)
     (apply #'list-detail--insert-line parts)))
 
-(defun list-detail--insert-fields (map)
-  "Insert MAP as field sections.
-The labels align in one column across the buffer.  Each entry is a
-child section of the root: a container map prints as a heading
-section, and any other value prints as a headingless leaf section."
-  (let ((width (list-detail--label-width map)))
-    (dolist (key (list-detail-keys map))
-      (let ((value (map-elt map key))
-            (path (list key)))
-        (if (list-detail-map-p value)
-            (list-detail--insert-section key value path 0)
-          (let ((label (list-detail--label key)))
-            (list-detail--insert-leaf
-             path
-             (propertize label 'face 'list-detail-label)
-             (make-string (max 1 (1+ (- width (string-width label)))) ?\s)
-             (list-detail--value-text value))))))))
-
-(defun list-detail--insert-items (map path indent)
-  "Insert MAP as item sections at PATH and INDENT.
-PATH is the key path of the section and INDENT is the column that its
-lines start at.  Each entry is a child section: a container map prints
-as a heading section of its own, and any other value prints as a
-headingless leaf section."
-  (let ((width (list-detail--item-width map)))
+(defun list-detail--insert-entries (map path indent label-p section-step)
+  "Insert the entries of MAP as child sections at PATH and INDENT.
+LABEL-P non-nil prints each non-map key as a top-level field label,
+with a colon and `list-detail-label'; otherwise each key is an item.
+SECTION-STEP is added to INDENT for the heading of a container entry.
+The keys of the map align in one column.  A container map becomes a
+heading section and recurses at its heading indent; any other value
+becomes a headingless leaf section."
+  (let ((width (list-detail--entry-width map label-p)))
     (dolist (key (list-detail-keys map))
       (let ((value (map-elt map key))
             (entry-path (append path (list key))))
-        (cond
-         ((list-detail-map-p value)
-          (list-detail--insert-section key value entry-path
-                                       (+ indent list-detail-indent)))
-         ((null value)
-          (list-detail--insert-leaf
-           entry-path
-           (make-string indent ?\s)
-           (list-detail--key-text key)))
-         (t
-          (let ((text (list-detail--key-text key)))
-            (list-detail--insert-leaf
-             entry-path
-             (make-string indent ?\s)
-             text
-             (make-string (max 1 (1+ (- width (string-width text)))) ?\s)
-             (list-detail--value-text value)))))))))
+        (if (list-detail-map-p value)
+            (list-detail--insert-section key value entry-path
+                                         (+ indent section-step))
+          (let ((text (list-detail--entry-text key label-p)))
+            (if (and (null value) (not label-p))
+                (list-detail--insert-leaf
+                 entry-path
+                 (make-string indent ?\s)
+                 text)
+              (list-detail--insert-leaf
+               entry-path
+               (make-string indent ?\s)
+               (if label-p
+                   (propertize text 'face 'list-detail-label)
+                 text)
+               (make-string (max 1 (1+ (- width (string-width text)))) ?\s)
+               (list-detail--value-text value)))))))))
 
 (defun list-detail--insert-section (key map path indent)
   "Insert the section of KEY in MAP, at PATH and INDENT.
@@ -325,7 +318,7 @@ section folds through `magit-section'."
                             (make-string indent ?\s)
                             (list-detail--key-text key))
       (list-detail--keep-faces heading (point)))
-    (list-detail--insert-items map path indent)))
+    (list-detail--insert-entries map path indent nil list-detail-indent)))
 
 (defun list-detail--name-root ()
   "Name `magit-root-section' on every line that names no section.
@@ -360,7 +353,7 @@ render keeps both face properties, so font-lock that unfontifies
       (user-error "The row of this buffer holds no detail map"))
     (erase-buffer)
     (magit-insert-section (magit-section nil)
-      (list-detail--insert-fields map))
+      (list-detail--insert-entries map nil 0 t 0))
     (list-detail--name-root)
     (let ((magit-section-cache-visibility nil))
       (magit-section-show magit-root-section))
