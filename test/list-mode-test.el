@@ -1035,7 +1035,7 @@ take, instead of reaching the selected window or signalling."
   "A column declared with width 0 takes the space that is left."
   (let* ((format [("Name" 10 t) ("Note" 0 nil)])
          (entries (list (list "a" ["alpha" "note"])))
-         (fitted (list-mode--fit-columns format entries 40)))
+         (fitted (list-mode--fit-columns format entries 40 nil nil)))
     (should (equal '(10 29) (list-mode-test--fitted-widths fitted)))))
 
 (ert-deftest list-mode-min-width-keeps-a-column-open ()
@@ -1044,14 +1044,14 @@ take, instead of reaching the selected window or signalling."
          (entries (list (list "a"
                               ["alpha"
                                "a long note that fills the flexible column"])))
-         (fitted (list-mode--fit-columns format entries 30)))
+         (fitted (list-mode--fit-columns format entries 30 nil nil)))
     (should (equal 12 (nth 1 (aref fitted 0))))))
 
 (ert-deftest list-mode-min-width-yields-to-the-budget ()
   "The fit keeps every minimum, even when they leave no room."
   (let* ((format [("Name" 20 t :min-width 20) ("Note" 0 nil :min-width 30)])
          (entries (list (list "a" ["alpha" "note"])))
-         (fitted (list-mode--fit-columns format entries 20))
+         (fitted (list-mode--fit-columns format entries 20 nil nil))
          (widths (list-mode-test--fitted-widths fitted)))
     (should (equal '(20 30) widths))))
 
@@ -1059,7 +1059,7 @@ take, instead of reaching the selected window or signalling."
   "The last column takes the space that is left when no column asks for it."
   (let* ((format [("Name" 10 t) ("Note" 10 t)])
          (entries (list (list "a" ["alpha" "note"])))
-         (fitted (list-mode--fit-columns format entries 40)))
+         (fitted (list-mode--fit-columns format entries 40 nil nil)))
     (should (equal '(10 29) (list-mode-test--fitted-widths fitted)))))
 
 (ert-deftest list-mode-fit-shrinks-the-widest-columns-together ()
@@ -1068,7 +1068,7 @@ The flexible column keeps its widest cell whole, because its cells
 are never truncated."
   (let* ((format [("A" 10 t) ("B" 10 t) ("C" 0 nil)])
          (entries (list (list "a" ["aaaa" "bbbb" "cccc"])))
-         (fitted (list-mode--fit-columns format entries 12))
+         (fitted (list-mode--fit-columns format entries 12 nil nil))
          (widths (list-mode-test--fitted-widths fitted)))
     (should (equal '(3 3 4) widths))
     (should (<= (+ (list-mode--column-pads fitted)
@@ -1081,7 +1081,7 @@ are never truncated."
 that ignored its cells printed past the edge of the window."
   (let* ((format [("Name" 40 t) ("Size" 30 t) ("Note" 0 nil)])
          (entries (list (list "a" (vector "alpha" "1" (make-string 20 ?n)))))
-         (fitted (list-mode--fit-columns format entries 80))
+         (fitted (list-mode--fit-columns format entries 80 nil nil))
          (widths (list-mode-test--fitted-widths fitted)))
     (should (equal 20 (nth 2 widths)))
     (should (<= (+ (list-mode--column-pads fitted)
@@ -1092,7 +1092,7 @@ that ignored its cells printed past the edge of the window."
   "A flexible column outside the last place keeps its widest cell too."
   (let* ((format [("Name" 8 t) ("Note" 0 nil) ("Size" 6 t)])
          (entries (list (list "a" (vector "alpha" (make-string 30 ?n) "1"))))
-         (fitted (list-mode--fit-columns format entries 60))
+         (fitted (list-mode--fit-columns format entries 60 nil nil))
          (widths (list-mode-test--fitted-widths fitted)))
     (should (>= (nth 1 widths) 30))
     (should (<= (+ (list-mode--column-pads fitted)
@@ -1103,23 +1103,22 @@ that ignored its cells printed past the edge of the window."
   "A narrow window never cuts a header label."
   (let* ((format [("Name" 10 t) ("Note" 0 nil)])
          (entries (list (list "a" ["alpha" "note"])))
-         (fitted (list-mode--fit-columns format entries 12)))
+         (fitted (list-mode--fit-columns format entries 12 nil nil)))
     (should (>= (nth 1 (aref fitted 0)) 4))
     (should (>= (nth 1 (aref fitted 1)) 4))))
 
 (ert-deftest list-mode-fit-counts-the-sort-indicator ()
   "The sorted column keeps room for the arrow of the header."
-  (let* ((list-mode--sort-key '("Name"))
-         (format [("Name" 10 t) ("Note" 0 nil)])
+  (let* ((format [("Name" 10 t) ("Note" 0 nil)])
          (entries (list (list "a" ["alpha" "note"])))
-         (fitted (list-mode--fit-columns format entries 6)))
+         (fitted (list-mode--fit-columns format entries 6 '("Name") nil)))
     (should (>= (nth 1 (aref fitted 0)) 6))))
 
 (ert-deftest list-mode-fit-counts-the-column-padding ()
   "The widths plus the pads never pass the window budget."
   (let* ((format [("A" 4 t) ("B" 4 t) ("C" 0 nil)])
          (entries (list (list "a" ["alpha" "beta" "gamma"])))
-         (fitted (list-mode--fit-columns format entries 20))
+         (fitted (list-mode--fit-columns format entries 20 nil nil))
          (widths (list-mode-test--fitted-widths fitted)))
     (should (<= (+ (list-mode--column-pads fitted)
                    (apply #'+ widths))
@@ -1128,10 +1127,10 @@ that ignored its cells printed past the edge of the window."
 
 (ert-deftest list-mode-fit-honours-a-width-delta ()
   "A manual width delta shifts its column and the rest follow."
-  (let* ((list-mode--width-deltas '(("Name" . 5)))
-         (format [("Name" 10 t) ("Note" 0 nil)])
+  (let* ((format [("Name" 10 t) ("Note" 0 nil)])
          (entries (list (list "a" ["alpha" "note"])))
-         (fitted (list-mode--fit-columns format entries 40)))
+         (fitted (list-mode--fit-columns format entries 40 nil
+                                         '(("Name" . 5)))))
     (should (equal '(15 24) (list-mode-test--fitted-widths fitted)))))
 
 ;;; Line properties
@@ -1419,7 +1418,7 @@ that a table needs, so the setter converts it without help."
 
 (ert-deftest list-mode-fit-without-columns-answers-nothing ()
   "A table without a column fits without a crash."
-  (should (equal [] (list-mode--fit-columns [] nil 40))))
+  (should (equal [] (list-mode--fit-columns [] nil 40 nil nil))))
 
 (ert-deftest list-mode-init-needs-a-column ()
   "The initialization refuses an empty column vector."
@@ -1587,10 +1586,10 @@ that a table needs, so the setter converts it without help."
 
 (ert-deftest list-mode-fit-honours-a-delta-on-the-flexible-column ()
   "A delta on the flexible column takes its room from the others."
-  (let* ((list-mode--width-deltas '(("Note" . 5)))
-         (format [("Name" 10 t) ("Note" 0 nil)])
+  (let* ((format [("Name" 10 t) ("Note" 0 nil)])
          (entries (list (list "a" ["alpha" "note"])))
-         (fitted (list-mode--fit-columns format entries 40)))
+         (fitted (list-mode--fit-columns format entries 40 nil
+                                         '(("Note" . 5)))))
     (should (equal '(5 34) (list-mode-test--fitted-widths fitted)))))
 
 (ert-deftest list-mode-floor-reserves-the-indicator-only-when-printed ()
@@ -1675,7 +1674,7 @@ that a table needs, so the setter converts it without help."
   (list-mode-test--with-table (list (list-mode-test-row "a" "x"))
     (let ((fitted (list-mode--fit-columns
                    [("A" 10 t) ("B" 10 t) ("C" 0 nil)]
-                   tabulated-list-entries 12)))
+                   tabulated-list-entries 12 nil nil)))
       (setq-local tabulated-list-format fitted)
       (tabulated-list-init-header)
       (tabulated-list-print t)
@@ -1686,21 +1685,21 @@ that a table needs, so the setter converts it without help."
   "A delta on the flexible column grows it by exactly that much."
   (let* ((format [("A" 10 t) ("B" 10 t) ("Note" 0 nil)])
          (entries (list (list "a" ["alpha" "beta" "note"])))
+         (delta '(("Note" . 5)))
          (before (list-mode-test--fitted-widths
-                  (list-mode--fit-columns format entries 60)))
-         (list-mode--width-deltas '(("Note" . 5)))
+                  (list-mode--fit-columns format entries 60 nil nil)))
          (after (list-mode-test--fitted-widths
-                 (list-mode--fit-columns format entries 60))))
+                 (list-mode--fit-columns format entries 60 nil delta))))
     (should (equal (+ (nth 2 before) 5) (nth 2 after)))
     (should (< (nth 0 after) (nth 0 before)))
     (should (< (nth 1 after) (nth 1 before)))))
 
 (ert-deftest list-mode-narrowing-the-flexible-column-shrinks-it ()
   "A negative delta on the flexible column leaves the window with a gap."
-  (let* ((list-mode--width-deltas '(("Note" . -5)))
-         (format [("Name" 10 t) ("Note" 0 nil)])
+  (let* ((format [("Name" 10 t) ("Note" 0 nil)])
          (entries (list (list "a" ["alpha" "note"])))
-         (fitted (list-mode--fit-columns format entries 40)))
+         (fitted (list-mode--fit-columns format entries 40 nil
+                                         '(("Note" . -5)))))
     (should (equal '(10 24) (list-mode-test--fitted-widths fitted)))))
 
 (provide 'list-mode-test)

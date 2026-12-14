@@ -206,7 +206,10 @@
 ;;   and a command that acts on rows acts on each of them once.
 ;; - The fit shares its budget with the pads between the columns, and a
 ;;   manual `{' or `}' is a delta on the declared columns, never a new
-;;   base, so a flexible column stays flexible.
+;;   base, so a flexible column stays flexible.  It takes the declared
+;;   columns, entries, budget, sort state and width deltas as
+;;   arguments and reads no buffer state, so the render pass owns the
+;;   locals and the calculation is directly testable.
 ;; - A stale row is a report, never a refresh.  The base paints the
 ;;   printed line of a stale row, refuses to expand it, and answers
 ;;   `buffer-stale-function' from the rows; the user or
@@ -1033,20 +1036,22 @@ last, so the widths of the columns fit in the budget less this sum."
         (setq total (+ total (max pad 0)))))
     total))
 
-(defun list-mode--fit-columns (format entries available)
+(defun list-mode--fit-columns (format entries available sort-key width-deltas)
   "Return FORMAT with the column widths fitted to ENTRIES.
 AVAILABLE is the number of characters that the window offers, so
 the widths of the columns share it with the spaces between them.
-ENTRIES holds the printed lines with their cells.  A column that
-FORMAT declares with width 0 takes the space that the other columns
-leave, and the last column does so when no column declares 0.  The
-flexible column keeps room for its widest cell, because
-`tabulated-list-print-col' never truncates the last column; the
-other columns give way to it down to their header floors."
+ENTRIES holds the printed lines with their cells.  SORT-KEY is the
+sort state of the table, or nil, and WIDTH-DELTAS is the alist of
+manual width deltas.  A column that FORMAT declares with width 0
+takes the space that the other columns leave, and the last column
+does so when no column declares 0.  The flexible column keeps room
+for its widest cell, because `tabulated-list-print-col' never
+truncates the last column; the other columns give way to it down to
+their header floors."
   (declare (side-effect-free t))
   (let* ((count (length format))
          (budget (max (- available (list-mode--column-pads format)) 1))
-         (sort-key (car-safe list-mode--sort-key))
+         (sorted (car-safe sort-key))
          (minimums (make-vector count 0))
          (wants (make-vector count 0))
          (flexible nil))
@@ -1054,7 +1059,7 @@ other columns give way to it down to their header floors."
       (let* ((column (aref format index))
              (declared (or (nth 1 column) 0))
              (minimum (list-mode--column-floor
-                       column sort-key (= index (1- count)))))
+                       column sorted (= index (1- count)))))
         (aset minimums index minimum)
         (aset wants index (max minimum declared))
         (when (equal declared 0)
@@ -1081,12 +1086,12 @@ other columns give way to it down to their header floors."
       (let ((flexible-delta
              (and (>= flexible 0) (< flexible count)
                   (or (alist-get (car (aref format flexible))
-                                 list-mode--width-deltas nil nil #'equal)
+                                 width-deltas nil nil #'equal)
                       0))))
         (dotimes (index count)
           (unless (= index flexible)
             (let ((delta (or (alist-get (car (aref format index))
-                                        list-mode--width-deltas nil nil #'equal)
+                                        width-deltas nil nil #'equal)
                              0)))
               (when (/= delta 0)
                 (aset wants index
@@ -1136,7 +1141,9 @@ compounds its own answer and a flexible column stays flexible."
   (let* ((base (or list-mode--base-columns list-mode-columns))
          (width (list-mode--available-width window))
          (fitted (if list-mode-fit-columns
-                     (list-mode--fit-columns base entries width)
+                     (list-mode--fit-columns base entries width
+                                             list-mode--sort-key
+                                             list-mode--width-deltas)
                    (copy-tree base t))))
     (setq-local list-mode--fit-width width)
     fitted))
