@@ -18,6 +18,7 @@ _Avoid_: ID, identity, name
 **Collection**:
 The `list-collection` of `list-mode-collection.el`, one declaration of the rows that completion offers, their labels and annotations, their visit action and the opener of the collection table.
 Its synchronous `rows` function serves completion while its `open` function serves the table, which may fetch asynchronously.
+The optional `sort` function orders candidate labels for the completion UI.
 _Avoid_: Source, spec, collection source
 
 **Choice**:

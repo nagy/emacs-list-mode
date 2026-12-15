@@ -103,8 +103,8 @@ rows that completion offers, while its `open` function opens the table
 of the same collection and may fetch asynchronously.  Every callback
 receives the optional context of the entry point, so one declaration
 serves several scopes.  `list-collection-completion-table` builds
-standard `completing-read` metadata for the category and annotation
-of the collection, and `list-collection-read-row` returns a selected
+standard `completing-read` metadata for the category, annotation and
+candidate sort of the collection, and `list-collection-read-row` returns a selected
 row or the row that an explicit `resolve` function answers for typed
 input.  `list-collection-display` refuses a stale row and visits it
 through the collection `visit` function or `list-row-visit`, while

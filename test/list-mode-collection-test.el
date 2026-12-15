@@ -88,14 +88,26 @@
 
 (ert-deftest list-mode-collection-completion-table-defaults ()
   "The completion table names the collection when it declares no category.
-A collection without an annotation function declares no annotation."
+A collection without an annotation or sort function declares neither."
   (let* ((collection (list-mode-collection-test--collection
                       :annotation nil))
          (metadata (funcall (list-collection-completion-table collection)
                             "" nil 'metadata))
          (entries (cdr metadata)))
     (should (eq 'fixture (alist-get 'category entries)))
-    (should-not (assoc 'annotation-function entries))))
+    (should-not (assoc 'annotation-function entries))
+    (should-not (assoc 'display-sort-function entries))))
+
+(ert-deftest list-mode-collection-completion-table-sorts-labels ()
+  "A collection sort function becomes the display sorter metadata."
+  (let* ((sorter (lambda (labels) (sort (copy-sequence labels) #'string>)))
+         (collection (list-mode-collection-test--collection :sort sorter))
+         (table (list-collection-completion-table collection))
+         (entries (cdr (funcall table "" nil 'metadata))))
+    (should (eq sorter (alist-get 'display-sort-function entries)))
+    (should (equal '("beta" "alpha")
+                   (funcall (alist-get 'display-sort-function entries)
+                            '("alpha" "beta"))))))
 
 (ert-deftest list-mode-collection-read-row-selects-with-history ()
   "The prompt uses the collection history and returns the selected row."

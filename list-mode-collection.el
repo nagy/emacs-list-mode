@@ -81,6 +81,8 @@ LABEL is a function of ROW and CONTEXT that answers the candidate
 text of ROW.
 ANNOTATION is a function of ROW and CONTEXT that answers the
 annotation text of ROW, or nil.
+SORT is a function of candidate labels that answers them in display
+order, or nil to keep the row order.
 CATEGORY is the completion category symbol, default NAME.
 HISTORY is the history variable symbol, default NAME followed by
 `-history'.
@@ -94,6 +96,7 @@ collection, or nil when the collection has no table command."
   rows
   label
   annotation
+  sort
   category
   history
   visit
@@ -121,10 +124,11 @@ receives CONTEXT."
 (defun list-collection--choices-table (choices collection context)
   "Return a completion table over CHOICES of COLLECTION for CONTEXT.
 CHOICES is the alist of `list-collection-choices', and its labels
-are the candidates.  The metadata names the category of COLLECTION
-and annotates each candidate when COLLECTION declares an
-`annotation' function."
+are the candidates.  The metadata names the category of COLLECTION,
+annotates each candidate when COLLECTION declares an `annotation'
+function and orders candidates when it declares a `sort' function."
   (let ((annotation (list-collection-annotation collection))
+        (sort (list-collection-sort collection))
         (category (or (list-collection-category collection)
                       (list-collection-name collection)))
         (labels (mapcar #'car choices)))
@@ -135,15 +139,18 @@ and annotates each candidate when COLLECTION declares an
                          `((annotation-function
                             . ,(lambda (candidate)
                                  (when-let* ((pair (assoc candidate choices)))
-                                   (funcall annotation (cdr pair) context)))))))
+                                   (funcall annotation (cdr pair) context))))))
+                     ,@(when sort
+                         `((display-sort-function . ,sort))))
         (complete-with-action action labels string predicate)))))
 
 (defun list-collection-completion-table (collection &optional context)
   "Return the completion table of COLLECTION for CONTEXT.
 Calling the table performs standard completion over the labels of
 `list-collection-choices'.  Its metadata answers the category of
-COLLECTION and, when COLLECTION declares an `annotation' function,
-an annotation function for every candidate."
+COLLECTION, an annotation function when COLLECTION declares an
+`annotation' function, and a display sorter when it declares a
+`sort' function."
   (list-collection--choices-table (list-collection-choices
                                    collection context)
                                   collection context))

@@ -165,6 +165,7 @@ A collection names a synchronous row source for completion, a label and an optio
 
 The ~rows~ function answers the rows that completion offers synchronously, while the ~open~ function opens the table of the same collection and may fetch asynchronously.
 The ~label~ and ~annotation~ callbacks take a row and the context, so one declaration serves several parents, projects or scopes.
+The ~sort~ callback orders candidate labels and becomes the =display-sort-function= metadata of the completion table.
 The ~context~ argument of the entry points passes through to every callback.
 Selection visits the row through its ~list-row-visit~ method unless the collection declares a ~visit~ function, so completion and the table share one visit path.
 A stale row refuses the visit with a ~user-error~.
