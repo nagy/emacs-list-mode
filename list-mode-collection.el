@@ -77,6 +77,8 @@ NAME is a symbol naming the collection, used as the default
 completion category and history.
 ROWS is a function of CONTEXT that answers the rows of the
 collection synchronously, as a list.
+SEARCH is a function of INPUT and CONTEXT that answers the rows
+matching INPUT synchronously, or nil to filter ROWS locally.
 LABEL is a function of ROW and CONTEXT that answers the candidate
 text of ROW.
 ANNOTATION is a function of ROW and CONTEXT that answers the
@@ -94,6 +96,7 @@ OPEN is a function of CONTEXT that displays the table of the
 collection, or nil when the collection has no table command."
   name
   rows
+  search
   label
   annotation
   sort
@@ -103,23 +106,28 @@ collection, or nil when the collection has no table command."
   resolve
   open)
 
+(defun list-collection--label-choices (collection rows context)
+  "Return the (LABEL . ROW) choices of COLLECTION for ROWS and CONTEXT.
+Signal a `user-error' when COLLECTION has no `label' function."
+  (let ((label (list-collection-label collection)))
+    (unless (functionp label)
+      (user-error "Collection %s has no label function"
+                  (list-collection-name collection)))
+    (mapcar (lambda (row)
+              (cons (funcall label row context) row))
+            rows)))
+
 (defun list-collection-choices (collection &optional context)
   "Return the completion choices of COLLECTION for CONTEXT.
 Each choice is a cons of the candidate text and its row, in the
 order that the `rows' function of COLLECTION answers them.  The
 `label' function of COLLECTION names each row, and every callback
 receives CONTEXT."
-  (let ((rows (list-collection-rows collection))
-        (label (list-collection-label collection)))
+  (let ((rows (list-collection-rows collection)))
     (unless (functionp rows)
       (user-error "Collection %s has no rows function"
                   (list-collection-name collection)))
-    (unless (functionp label)
-      (user-error "Collection %s has no label function"
-                  (list-collection-name collection)))
-    (mapcar (lambda (row)
-              (cons (funcall label row context) row))
-            (funcall rows context))))
+    (list-collection--label-choices collection (funcall rows context) context)))
 
 (defun list-collection--choices-table (choices collection context)
   "Return a completion table over CHOICES of COLLECTION for CONTEXT.
@@ -144,16 +152,57 @@ function and orders candidates when it declares a `sort' function."
                          `((display-sort-function . ,sort))))
         (complete-with-action action labels string predicate)))))
 
+(defun list-collection--search-table (search collection context)
+  "Return a completion table over SEARCH for COLLECTION and CONTEXT.
+SEARCH answers the rows matching its input, and the rows map to their
+labels through the `label' function of COLLECTION.  The table caches
+the last answer for its annotation function and falls back to the
+`resolve' function for a candidate that no search named."
+  (let ((annotation (list-collection-annotation collection))
+        (sort (list-collection-sort collection))
+        (category (or (list-collection-category collection)
+                      (list-collection-name collection)))
+        (resolve (list-collection-resolve collection))
+        (rows-by-label (make-hash-table :test #'equal)))
+    (lambda (string predicate action)
+      (if (eq action 'metadata)
+          `(metadata (category . ,category)
+                     ,@(when annotation
+                         `((annotation-function
+                            . ,(lambda (candidate)
+                                 (let ((row (gethash candidate rows-by-label)))
+                                   (unless row
+                                     (setq row (and resolve
+                                                    (funcall resolve candidate
+                                                             context))))
+                                   (when row
+                                     (funcall annotation row context)))))))
+                     ,@(when sort
+                         `((display-sort-function . ,sort))))
+        (let* ((rows (funcall search string context))
+               (choices (list-collection--label-choices
+                         collection rows context)))
+          (clrhash rows-by-label)
+          (dolist (choice choices)
+            (puthash (car choice) (cdr choice) rows-by-label))
+          (complete-with-action action (mapcar #'car choices)
+                                string predicate))))))
+
 (defun list-collection-completion-table (collection &optional context)
   "Return the completion table of COLLECTION for CONTEXT.
 Calling the table performs standard completion over the labels of
-`list-collection-choices'.  Its metadata answers the category of
-COLLECTION, an annotation function when COLLECTION declares an
-`annotation' function, and a display sorter when it declares a
-`sort' function."
-  (list-collection--choices-table (list-collection-choices
-                                   collection context)
-                                  collection context))
+the collection.  A `search' function replaces the static `rows'
+function and receives the current input with CONTEXT; otherwise
+`list-collection-choices' supplies the labels locally.  Its metadata
+answers the category of COLLECTION, an annotation function when
+COLLECTION declares an `annotation' function, and a display sorter
+when it declares a `sort' function."
+  (let ((search (list-collection-search collection)))
+    (if search
+        (list-collection--search-table search collection context)
+      (list-collection--choices-table (list-collection-choices
+                                       collection context)
+                                      collection context))))
 
 (defun list-collection--history (collection)
   "Return the history variable symbol of COLLECTION."
@@ -165,15 +214,20 @@ COLLECTION, an annotation function when COLLECTION declares an
 PROMPT defaults to a message naming COLLECTION, and CONTEXT passes
 to every callback.  The answer is the row behind a matching
 candidate, or the row that the `resolve' function of COLLECTION
-answers for raw input.  Signal a `user-error' when the answer is
-empty or resolves to no row."
+answers for raw input; a collection with a `search' function answers
+every result through `resolve'.  Signal a `user-error' when the
+answer is empty or resolves to no row."
   (let* ((name (list-collection-name collection))
-         (choices (list-collection-choices collection context))
-         (table (list-collection--choices-table choices collection context))
+         (search (list-collection-search collection))
+         (choices (unless search
+                    (list-collection-choices collection context)))
+         (table (if search
+                    (list-collection-completion-table collection context)
+                  (list-collection--choices-table choices collection context)))
          (answer (completing-read (or prompt (format "%s: " name))
                                   table nil nil nil
                                   (list-collection--history collection)))
-         (pair (assoc answer choices)))
+         (pair (and choices (assoc answer choices))))
     (cond
      (pair (cdr pair))
      ((string-empty-p answer)

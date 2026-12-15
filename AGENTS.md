@@ -99,8 +99,12 @@ the render, and a run keeps the face it names.
 
 A `list-collection` holds one row collection and its two operations.
 Its `rows` function answers synchronously, usually from a cache, the
-rows that completion offers, while its `open` function opens the table
-of the same collection and may fetch asynchronously.  Every callback
+rows that completion offers, or its `search` function answers the rows
+matching the current input when the source cannot be enumerated
+locally; `open` opens the table of the same collection and may fetch
+asynchronously.  A search collection resolves both selected and raw
+input through `resolve`, and its completion table caches the last rows
+for annotation.  Every callback
 receives the optional context of the entry point, so one declaration
 serves several scopes.  `list-collection-completion-table` builds
 standard `completing-read` metadata for the category, annotation and

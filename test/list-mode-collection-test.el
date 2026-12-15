@@ -109,6 +109,34 @@ A collection without an annotation or sort function declares neither."
                    (funcall (alist-get 'display-sort-function entries)
                             '("alpha" "beta"))))))
 
+(ert-deftest list-mode-collection-search-table-queries-input ()
+  "A search collection queries its source with the current input."
+  (let* ((alpha (list-mode-test-row "alpha" "Alpha" :note "first"))
+         (beta (list-mode-test-row "beta" "Beta" :note "second"))
+         (seen nil)
+         (collection
+          (list-mode-collection-test--collection
+           :rows nil
+           :search (lambda (input context)
+                     (setq seen (list input context))
+                     (cl-remove-if-not
+                      (lambda (row)
+                        (string-prefix-p input (list-row-key row)))
+                      (list alpha beta)))
+           :resolve (lambda (input context)
+                      (ignore context)
+                      (cl-find input (list alpha beta)
+                               :key #'list-row-key :test #'equal))))
+         (table (list-collection-completion-table collection 'ctx)))
+    (should (equal '("alpha") (funcall table "al" nil t)))
+    (should (equal '("al" ctx) seen))
+    (let* ((entries (cdr (funcall table "" nil 'metadata)))
+           (annotate (alist-get 'annotation-function entries)))
+      (should (equal "  first" (funcall annotate "alpha"))))
+    (cl-letf (((symbol-function 'completing-read)
+               (lambda (&rest _arguments) "beta")))
+      (should (eq beta (list-collection-read-row collection))))))
+
 (ert-deftest list-mode-collection-read-row-selects-with-history ()
   "The prompt uses the collection history and returns the selected row."
   (let* ((row (list-mode-test-row "alpha" "Alpha"))
