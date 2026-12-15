@@ -948,6 +948,73 @@ take, instead of reaching the selected window or signalling."
       (list-mode-reprint)
       (should (equal "a1" (list-mode-key-at-point))))))
 
+(ert-deftest list-mode-reprint-keeps-an-unselected-window ()
+  "A reprint keeps the point and start of a window it does not select."
+  (let* ((rows (cl-loop for index from 1 to 60
+                        collect (list-mode-test-row
+                                 (format "r%02d" index)
+                                 (format "row-%02d" index))))
+         (table (generate-new-buffer " *list-mode-unselected*"))
+         (start (selected-window))
+         (window nil))
+    (unwind-protect
+        (progn
+          (with-current-buffer table
+            (list-mode-test-mode)
+            (list-mode-set-rows rows))
+          (setq window (split-window start))
+          (set-window-buffer window table)
+          (with-current-buffer table
+            (list-mode-test--goto-row "r10")
+            (set-window-start window (point))
+            (list-mode-test--goto-row "r20")
+            (forward-char 3)
+            (set-window-point window (point)))
+          (select-window start)
+          (with-current-buffer table
+            (list-mode-reprint)
+            (should (equal '("r20")
+                           (get-text-property (window-point window)
+                                              'list-mode-key-path)))
+            (should (equal 3
+                           (save-excursion
+                             (goto-char (window-point window))
+                             (current-column))))
+            (should (equal '("r10")
+                           (get-text-property (window-start window)
+                                              'list-mode-key-path)))))
+      (when (window-live-p window)
+        (delete-window window))
+      (select-window start)
+      (kill-buffer table))))
+
+(ert-deftest list-mode-reprint-keeps-the-selected-window-start ()
+  "A reprint keeps the start of the selected window that shows the table."
+  (let* ((rows (cl-loop for index from 1 to 60
+                        collect (list-mode-test-row
+                                 (format "r%02d" index)
+                                 (format "row-%02d" index))))
+         (table (generate-new-buffer " *list-mode-selected*"))
+         (window (selected-window))
+         (previous (window-buffer window)))
+    (unwind-protect
+        (progn
+          (with-current-buffer table
+            (list-mode-test-mode)
+            (list-mode-set-rows rows))
+          (set-window-buffer window table)
+          (with-current-buffer table
+            (list-mode-test--goto-row "r10")
+            (set-window-start window (point))
+            (list-mode-test--goto-row "r20")
+            (list-mode-reprint)
+            (should (equal '("r20") (list-mode-key-path-at-point)))
+            (should (equal '("r10")
+                           (get-text-property (window-start window)
+                                              'list-mode-key-path)))))
+      (set-window-buffer window previous)
+      (kill-buffer table))))
+
 ;;; Region
 
 (ert-deftest list-mode-region-rows-reads-every-covered-row ()

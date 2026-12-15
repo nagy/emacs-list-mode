@@ -207,7 +207,7 @@ A consumer type needs one ~cl-defmethod~ next to its own ~cl-defstruct~, because
 The columns fit the window on every print.
 The fitting measures the header and the printed cells, starts from the declared widths, gives a flexible column the space that is left, and shrinks the widest columns together when the total overflows.
 A flexible column keeps room for its widest cell, because the last column of the table is never truncated, so a table whose cells fit the window fits it whole.
-A resize refits the table.
+A resize refits the table, and a reprint keeps point and the window start in every window that shows the table, not only the selected one.
 A column whose content is wide and whose label is short, such as a name column beside a long description, declares ~:min-width~ so that the fit keeps it open in a narrow window.
 A minimum that the window cannot hold wins over the budget, so keep the floors small.
 A manual widening through ~{~ or ~}~ is a width delta on top of the fitting, so it survives a resize and a flexible column stays flexible.

@@ -362,6 +362,15 @@ in both buffers.
   covers a delivered child fetch and a collapse of the subtree.  The
   fallback runs only when the row key is gone: a row that moved under
   another parent keeps the point that the print gave it.
+- `tabulated-list-print` erases the buffer and updates only the buffer
+  point, so an unselected window that shows the table falls to
+  `point-min` on every reprint, including the refit of a width change,
+  and the start of the selected window falls back too.
+  `list-mode--render` records the key path and column of the point and
+  start of every window that shows the table, then restores them after
+  the print; the selected window keeps its point through the buffer
+  point.  A row that moved under another parent follows its key, and a
+  row that left falls back to the nearest printed ancestor.
 - A column sorter is a predicate of two rows, not of the entries that
   `tabulated-list-format` documents.  The table sorts its tree before it
   builds the entries, and a sorter copied from another library breaks

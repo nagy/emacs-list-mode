@@ -197,6 +197,15 @@
 ;; - The line properties cover the newline.  A refresh restores point
 ;;   with `move-to-column', which clamps to the end of a shortened
 ;;   line, and a command there must still find the row.
+;; - `tabulated-list-print' erases the buffer and restores only the
+;;   buffer point, so a window that shows the table while another
+;;   window is selected drops to point-min on every reprint, and the
+;;   start of the selected window falls back too.  The render therefore
+;;   records the key path and column of the point and start of every
+;;   window that shows the table and restores them after the print; the
+;;   selected window keeps its point through the buffer point, while a
+;;   row that moved keeps its key and a row that left falls back to the
+;;   nearest printed ancestor.
 ;; - `list-mode-region-rows' takes its far end from the larger of
 ;;   point and mark, because a linewise evil range puts that end on the
 ;;   line below the selection until `:exclude-newline' pulls it back,
@@ -1305,15 +1314,81 @@ point that the print gave it."
     (when-let* ((target (list-mode--nearest-path path)))
       (list-mode--goto-path target))))
 
+(defun list-mode--position-record (position)
+  "Return the key path and column of the row at POSITION.
+Return nil when POSITION names no printed row.  A reprint compares
+the path and restores the column, so the recording window keeps
+its place while the columns refit."
+  (when-let* ((path (get-text-property position 'list-mode-key-path)))
+    (cons path
+          (save-excursion
+            (goto-char position)
+            (current-column)))))
+
+(defun list-mode--position-for-path (path)
+  "Return the printed position of the row of PATH, or nil.
+A row that kept its key under another parent answers its new path,
+and a row that left the table falls back to the nearest printed
+ancestor of PATH."
+  (let* ((key (car (last path)))
+         (target (cond
+                  ((list-mode--printed-path-p path) path)
+                  ((list-mode--printed-key-p key)
+                   (nth 3 (gethash key list-mode--entry-by-key)))
+                  (t (list-mode--nearest-path path)))))
+    (when target
+      (save-excursion
+        (when (list-mode--goto-path target)
+          (point))))))
+
+(defun list-mode--window-records ()
+  "Return the point and start records of every table window.
+The selected window carries no point record, because its point is
+the point of the buffer, which `tabulated-list-print' and
+`list-mode--restore-point' already keep."
+  (let ((selected (selected-window))
+        records)
+    (dolist (window (get-buffer-window-list (current-buffer) nil t))
+      (push (list window
+                  (unless (eq window selected)
+                    (list-mode--position-record (window-point window)))
+                  (list-mode--position-record (window-start window)))
+            records))
+    (nreverse records)))
+
+(defun list-mode--restore-window-records (records)
+  "Restore the point and start of the windows in RECORDS.
+A window whose row left the table shows the nearest printed
+ancestor of that row, and a dead window is skipped."
+  (dolist (record records)
+    (let ((window (car record))
+          (point-record (nth 1 record))
+          (start-record (nth 2 record)))
+      (when (window-live-p window)
+        (when-let* ((position (and start-record
+                                   (list-mode--position-for-path
+                                    (car start-record)))))
+          (set-window-start window position))
+        (when-let* ((position (and point-record
+                                   (list-mode--position-for-path
+                                    (car point-record)))))
+          (set-window-point window
+                            (save-excursion
+                              (goto-char position)
+                              (move-to-column (or (cdr point-record) 0))
+                              (point))))))))
+
 (defun list-mode--render (&optional window)
   "Print the current table from `list-mode-rows'.
 WINDOW hints the window whose width decides the columns."
   (when (zerop (length (or list-mode--base-columns list-mode-columns)))
     (user-error "The table has no column; call `list-mode-init'"))
-  (let ((point-path (list-mode-key-path-at-point)))
+  (let ((point-path (list-mode-key-path-at-point))
+        (window-records (list-mode--window-records)))
     (list-mode--render-1 window)
     (when point-path
       (list-mode--restore-point point-path))
+    (list-mode--restore-window-records window-records)
     (list-mode--mark-shown-windows)))
 
 (defun list-mode--render-1 (window)
