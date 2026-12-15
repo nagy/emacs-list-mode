@@ -468,10 +468,14 @@ in both buffers.
   aliases it; a buffer without font-lock displays `face` alone.
   `magit-insert-heading` paints the heading and its count with
   `font-lock-face`, so the render copies that line to `face` as well.
-- The mode clears the visibility cache and the root section, so a buffer
-  that shows another row inherits no fold: with
-  `magit-section-preserve-visibility' nil the insert copies the visibility
-  of the old tree, not of the cache, and that tree belongs to the old row.
+- The mode clears the visibility cache and replaces the old root section
+  with an empty one, so a buffer that shows another row inherits no fold:
+  with `magit-section-preserve-visibility' nil the insert copies the
+  visibility of the old tree, not of the cache, and that tree belongs to
+  the old row.  The empty root also keeps
+  `magit-section-post-command-hook` safe before the first render, because
+  a derived mode can enter the mode while its data is still loading and
+  the hook reads `magit-root-section` after every command.
 - `magit-insert-section` does not name the root on any position, so the
   render names `magit-root-section` on every position that names no
   section.

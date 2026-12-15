@@ -419,8 +419,21 @@ neither mechanism of `magit-section' carries a fold over."
     (setq-local magit-root-section 'stale)
     (setq-local magit-section-visibility-cache '(stale))
     (list-detail-mode)
-    (should-not magit-root-section)
+    (should-not (eq 'stale magit-root-section))
+    (should (= 1 (oref magit-root-section start)))
     (should-not magit-section-visibility-cache)))
+
+(ert-deftest list-mode-detail-empty-buffer-has-a-root-section ()
+  "A detail buffer with no render yet still has a root section.
+A derived mode that fills the buffer asynchronously enters the mode
+before its first render, and the `magit-section' post-command hook
+reads `magit-root-section' after every command."
+  (with-temp-buffer
+    (list-detail-mode)
+    (should magit-root-section)
+    (should (magit-current-section))
+    (goto-char (point-min))
+    (magit-section-post-command-hook)))
 
 ;;; Actions
 

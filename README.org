@@ -151,6 +151,7 @@ A section is a ~magit-section~ section, so ~TAB~, the mouse, ~M-n~ and ~M-p~, ~^
 The mode turns off the highlight of the current section, so the section at point keeps no background over the faces of its values.
 The render gives every line both the ~face~ and the ~font-lock-face~ property, so a line keeps its face whether font-lock runs or not, and the heading and its count take the painting of ~magit-insert-heading~.
 The mode starts with no cached fold, so a buffer that shows another row does not inherit one.
+The mode also installs an empty root section, so a buffer that has not printed a row yet stays safe for the post-command hook of ~magit-section~.
 
 ~TAB~ folds a heading section, ~g~ prints the details again from the row, ~RET~ opens the value at point, and ~w~ copies the value at point, or the line when the value is plain text.
 ~n~ and ~p~ move to the next and the previous line, the same keys that a table inherits from ~tabulated-list-mode~; under evil the normal-state ~j~ and ~k~ move the same way, and ~n~ keeps its search repeat.

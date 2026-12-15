@@ -77,6 +77,10 @@
 ;;   magit status buffer do, so a reader sees where one section ends
 ;;   and the next begins.  The buffer holds no blank line above its
 ;;   first line and none below its last.
+;; - The mode installs an empty root section.  A derived mode may enter
+;;   the mode before its first render fills the buffer, and the
+;;   `magit-section' post-command hook reads `magit-root-section' after
+;;   every command.  `list-detail-render' replaces the empty root.
 ;; - A section is a `magit-section' section.  `magit-insert-section'
 ;;   wraps its heading and its body, `magit-insert-heading' writes the
 ;;   heading with its count, paints them with `magit-section-heading'
@@ -392,6 +396,11 @@ keeps no background, because the whole-section highlight of
   (setq-local magit-section-visibility-cache nil)
   (setq-local magit-section-highlight-current nil)
   (setq-local magit-root-section nil)
+  ;; `magit-section-post-command-hook' reads `magit-root-section'
+  ;; after every command, and a derived mode can enter this mode
+  ;; before its first render fills the buffer.
+  (let ((magit-section-inhibit-markers t))
+    (magit-insert-section (magit-section nil)))
   (setq-local revert-buffer-function #'list-detail-revert)
   (list-value--install-things))
 
