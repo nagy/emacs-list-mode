@@ -23,8 +23,8 @@
 ;; Tests for the demo tables.  The tests of `list-demo' need
 ;; `map-extras' on the load path, because builtin `map.el' covers none
 ;; of a frame, a window or a buffer, so they skip without it.  The
-;; tests of `list-demo-showcase' need no optional library and never
-;; skip.
+;; tests of `list-demo-showcase' and its collection command need no
+;; optional library and never skip.
 ;;
 ;; The fixture is the running Emacs itself for the map demo, and the
 ;; sample projects of the showcase for the showcase tests.
@@ -452,6 +452,43 @@
                            (list-mode-test--visible-keys)))))
       (when (buffer-live-p shown)
         (kill-buffer shown)))))
+
+(ert-deftest list-mode-demo-showcase-collection-lists-projects ()
+  "The showcase collection names its four sample projects."
+  (let* ((collection (list-demo-showcase--collection))
+         (choices (list-collection-choices collection))
+         (table (list-collection-completion-table collection))
+         (entries (cdr (funcall table "" nil 'metadata))))
+    (should (equal '("alpha" "beta" "delta" "gamma")
+                   (mapcar #'car choices)))
+    (should (equal "  1.2.3  active"
+                   (funcall (alist-get 'annotation-function entries)
+                            "alpha")))))
+
+(ert-deftest list-mode-demo-showcase-display-opens-a-detail ()
+  "The showcase completion command opens the chosen project detail."
+  (let ((buffer nil)
+        (old (get-buffer "*list-detail beta*")))
+    (when old
+      (kill-buffer old))
+    (unwind-protect
+        (progn
+          (cl-letf (((symbol-function 'completing-read)
+                     (lambda (&rest _arguments) "beta"))
+                    ((symbol-function 'pop-to-buffer)
+                     (lambda (shown &rest _arguments)
+                       (setq buffer shown))))
+            (list-demo-showcase-display))
+          (should (buffer-live-p buffer))
+          (should (equal "*list-detail beta*" (buffer-name buffer)))
+          (with-current-buffer buffer
+            (should (eq major-mode 'list-detail-mode))
+            (should (equal "beta"
+                           (list-demo-entry-name
+                            (list-demo-showcase-row-entry
+                             list-detail-row))))))
+      (when (buffer-live-p buffer)
+        (kill-buffer buffer)))))
 
 (provide 'list-mode-demo-test)
 ;;; list-mode-demo-test.el ends here

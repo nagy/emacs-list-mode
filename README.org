@@ -10,6 +10,7 @@ A derived mode hands the buffer its rows, and this package renders the table fro
 A row expands into child rows, to any depth, and a mode may load those child rows in the background.
 A row whose data went away answers so, and the table dims it without refreshing itself.
 A row may also answer its details as a map, and the detail buffer prints that map with aligned labels and with values that their type renders.
+A collection declaration offers the rows of a table through completion as well as through the table itself.
 
 * Installation
 
@@ -124,6 +125,52 @@ The printer attaches both, so a mode that wants them needs no ~tabulated-list-pr
   "Return the face that marks the name cell of ROW."
   'highlight)
 #+end_src
+
+* Collections
+
+~list-mode-collection.el~ declares one collection of rows and offers it through a completion prompt and a table command.
+A collection names a synchronous row source for completion, a label and an optional annotation for each row, a visit action and a table opener.
+
+#+begin_src emacs-lisp
+(require 'list-mode-collection)
+
+(defun bug-collection ()
+  "Return the collection of all bugs."
+  (list-collection-create
+   :name 'bug
+   :rows (lambda (_context) bugs)
+   :label (lambda (row _context) (list-row-key row))
+   :annotation (lambda (row _context) (bug-row-state row))
+   :open (lambda (_context) (bug-list bugs))))
+
+(defun bug-display ()
+  "Read a bug with completion and show its details."
+  (interactive)
+  (list-collection-display (bug-collection) "Bug: "))
+
+(defun bug-display-list ()
+  "Show all bugs in a table."
+  (interactive)
+  (list-collection-display-list (bug-collection)))
+#+end_src
+
+| Function                           | Answer                                                   |
+|------------------------------------+----------------------------------------------------------|
+| ~list-collection-create~           | The declaration of a collection                          |
+| ~list-collection-choices~          | The ~(LABEL . ROW)~ choices in row order                 |
+| ~list-collection-completion-table~ | A completion table with category and annotation metadata |
+| ~list-collection-read-row~         | The selected row, or the row of a resolved typed input   |
+| ~list-collection-display~          | Read one row and visit it                                |
+| ~list-collection-display-list~     | Call the table opener of the collection                  |
+
+The ~rows~ function answers the rows that completion offers synchronously, while the ~open~ function opens the table of the same collection and may fetch asynchronously.
+The ~label~ and ~annotation~ callbacks take a row and the context, so one declaration serves several parents, projects or scopes.
+The ~context~ argument of the entry points passes through to every callback.
+Selection visits the row through its ~list-row-visit~ method unless the collection declares a ~visit~ function, so completion and the table share one visit path.
+A stale row refuses the visit with a ~user-error~.
+Raw text that names no candidate goes to the ~resolve~ function when the collection declares one, and otherwise signals a ~user-error~.
+Completion uses standard ~completing-read~ metadata, so Vertico, Marginalia and every other completion UI read it without a dependency.
+A project writes the commands that call ~list-collection-display~ and ~list-collection-display-list~, so existing command names stay stable and autoload cookies stay next to the commands.
 
 * Details and typed values
 
@@ -357,6 +404,7 @@ Its four sample projects sort by name, by version and by size, and the columns p
 That buffer carries a typed URL, typed paths and timestamp values, with sections that count their entries, folds and the value actions of the detail layer.
 Name, Status and Tags carry the same faces in both buffers, because the row builds them with the same helpers, while the face of the Name column reaches the table alone.
 A timestamp paints as a time when ~ts~ is loaded, and stays the plain string otherwise.
+~M-x list-demo-showcase-display~ uses the collection layer over the same four projects, prompts for one with completion and opens the same detail buffer; each candidate is annotated with its version and status.
 
 * Expansion
 
@@ -509,6 +557,14 @@ nix develop        # Emacs with evil, for an interactive look
 #+end_src
 
 Version, description, licence, homepage and maintainers come from the header of ~list-mode.el~, so ~flake.nix~ names only the source, the package name and the optional layers as build-only dependencies.
+The showcase demo runs with the runtime dependency of the package header on the load path:
+
+#+begin_src sh
+nix shell . -c emacs -Q -L . -l list-mode-demo.el
+#+end_src
+
+Then ~M-x list-demo-showcase-display~ tries the collection prompt.
+The ~nix develop~ shell wraps only the build-only layers into its Emacs, so load the demo through ~nix shell~.
 
 The ERT suite lives in ~test/~, one file per source file.
 Run it without Nix:
@@ -519,11 +575,11 @@ emacs --batch -L . -L test -L "$EVIL_LOAD_PATH" -L "$TS_LOAD_PATH" \
   -l test/list-mode-test-helper.el \
   -l test/list-mode-test.el -l test/list-mode-value-test.el \
   -l test/list-mode-detail-test.el -l test/list-mode-map-test.el \
-  -l test/list-mode-demo-test.el -l test/list-mode-evil-test.el \
-  -l test/list-mode-json-test.el \
+  -l test/list-mode-collection-test.el -l test/list-mode-demo-test.el \
+  -l test/list-mode-evil-test.el -l test/list-mode-json-test.el \
   -f ert-run-tests-batch-and-exit
 #+end_src
 
-The builtin-object tests of the map row and the map demo load ~map-extras~ when it is on the load path, and skip otherwise; the showcase tests need no optional library.
+The builtin-object tests of the map row and the map demo load ~map-extras~ when it is on the load path, and skip otherwise; the collection and showcase tests need no optional library.
 The timestamp test of the value suite skips without ~ts~ on the load path.
 The JSON suite runs a ~sh~ one-liner, so it needs a POSIX shell and nothing else.

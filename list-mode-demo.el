@@ -48,7 +48,10 @@
 ;; rows carry mouse help and a mouse face, and `RET' opens the detail
 ;; buffer of a row, with the typed URL, path and timestamp values, the
 ;; sections, the counts, the folds and the value actions of the value
-;; and detail layers.
+;; and detail layers.  `M-x list-demo-showcase-display' declares a
+;; collection over the same four top-level rows, prompts for one with
+;; completion and opens the detail buffer of the chosen row through
+;; its `list-row-visit' method.
 ;;
 ;; Design notes for a change in this file:
 ;;
@@ -93,11 +96,15 @@
 ;;   `list-mode-set-children' delivers the releases.  A row that
 ;;   already holds child rows starts no second timer.
 ;; - The showcase needs no `map-extras', because its rows wrap plain
-;;   data.  Only the map demo loads the library.
+;;   data.  Only the map demo loads the library.  Its collection offers
+;;   the same top-level rows through completion and names the table
+;;   command as its opener, so the demo exercises both operations of
+;;   the collection layer with its existing rows.
 
 ;;; Code:
 
 (require 'list-mode)
+(require 'list-mode-collection)
 (require 'list-mode-map)
 (require 'list-mode-detail)
 (require 'url-parse)
@@ -608,6 +615,25 @@ child rows starts no second timer."
         (list-demo-showcase--project-row (list-demo-showcase--delta) t)
         (list-demo-showcase--project-row (list-demo-showcase--gamma))))
 
+(defun list-demo-showcase--collection ()
+  "Return the collection of the showcase projects.
+The collection offers the top-level rows of `list-demo-showcase'
+through completion, labeled by project name and annotated with
+version and status.  The default visit opens the detail buffer of a
+project, and `list-demo-showcase' opens its table."
+  (list-collection-create
+   :name 'list-demo-showcase
+   :rows (lambda (_context) (list-demo-showcase--rows))
+   :label (lambda (row _context)
+            (list-demo-entry-name
+             (list-demo-showcase-row-entry row)))
+   :annotation (lambda (row _context)
+                 (let ((entry (list-demo-showcase-row-entry row)))
+                   (format "  %s  %s"
+                           (list-demo-entry-version entry)
+                           (list-demo-entry-status entry))))
+   :open (lambda (_context) (list-demo-showcase))))
+
 ;;; Showcase sorters
 
 (defun list-demo-showcase--version-less (first second)
@@ -659,6 +685,15 @@ actions of the detail layer.  The table needs no optional library."
       (list-demo-showcase-mode)
       (list-mode-set-rows (list-demo-showcase--rows)))
     (pop-to-buffer buffer)))
+
+;;;###autoload
+(defun list-demo-showcase-display ()
+  "Display one showcase project chosen with completion.
+The candidates are the sample projects of `list-demo-showcase', and
+the chosen project opens in the same detail buffer as its table row."
+  (interactive)
+  (list-collection-display (list-demo-showcase--collection)
+                           "Showcase project: "))
 
 (provide 'list-mode-demo)
 ;;; list-mode-demo.el ends here

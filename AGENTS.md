@@ -16,6 +16,10 @@ License: AGPL-3.0-or-later.
 - `list-mode-map.el` — map-backed row adapter, `list-map-row`, whose
   cells come from the `map.el` protocol, plus `list-map-tree-row` for a
   table that expands.
+- `list-mode-collection.el` — one `list-collection` declaration of the
+  rows that completion offers, their labels and annotations, their visit
+  action and the table opener, with entry points for reading and
+  displaying one row and for opening the collection table.
 - `list-mode-json.el` — one `list-json-table` declaration of a command,
   the JSON rows it answers and their columns, with the synchronous and
   asynchronous run, the failure report, the staleness policy, the visit
@@ -36,6 +40,7 @@ License: AGPL-3.0-or-later.
 - `test/` — `list-mode-test.el` for the library, `list-mode-value-test.el`
   for the typed values, `list-mode-detail-test.el` for the detail
   buffer, `list-mode-map-test.el` for the map row,
+  `list-mode-collection-test.el` for the collection layer,
   `list-mode-demo-test.el` for the demo, `list-mode-evil-test.el` for
   the evil layer, and `list-mode-test-helper.el` for the fixture row,
   the fixture mode and the macros.
@@ -46,6 +51,10 @@ License: AGPL-3.0-or-later.
 
 - `nix flake check` — the gate.  Run it before a commit.
 - `nix develop -c emacs` — a real Emacs with evil, for an interactive look.
+- `nix shell . -c emacs -Q -L . -l list-mode-demo.el` — run the demo
+  with the runtime dependencies of the package header on the load path.
+  The dev shell wraps only `buildRequires`, so its Emacs lacks
+  magit-section.
 - `nix fmt` — the house treefmt settings; only nixfmt matches a file in
   this tree.
 
@@ -85,6 +94,23 @@ carries it over by key.  A column declares a face through its `:face`,
 a row overrides it through `list-row-cell-faces`, and `list-cell`
 names the face of one run inside a cell.  The base paints them during
 the render, and a run keeps the face it names.
+
+### Collections
+
+A `list-collection` holds one row collection and its two operations.
+Its `rows` function answers synchronously, usually from a cache, the
+rows that completion offers, while its `open` function opens the table
+of the same collection and may fetch asynchronously.  Every callback
+receives the optional context of the entry point, so one declaration
+serves several scopes.  `list-collection-completion-table` builds
+standard `completing-read` metadata for the category and annotation
+of the collection, and `list-collection-read-row` returns a selected
+row or the row that an explicit `resolve` function answers for typed
+input.  `list-collection-display` refuses a stale row and visits it
+through the collection `visit` function or `list-row-visit`, while
+`list-collection-display-list` calls the opener.  The collection
+names no command symbols; a project writes the commands that call the
+entry points, so its public names and autoload cookies stay put.
 
 ### Snapshot
 
@@ -245,7 +271,9 @@ the mouse help of a row.  Its `list-row-visit` opens the detail buffer,
 so `RET` and `o` reach the typed values, the sections, the counts and
 the folds of the detail layer.  The detail map builds Name, Status and
 Tags through the same helpers as the cells, so a value looks the same
-in both buffers.
+in both buffers.  `M-x list-demo-showcase-display` declares a collection
+over the same four top-level rows, annotates each project with version
+and status, and visits the chosen row through its `list-row-visit`.
 
 ## Rules
 
@@ -542,6 +570,10 @@ detail buffer renders values and reads no column.
   so a mode sets `list-json-table` and calls `list-json-init`, the way a
   list mode sets `list-mode-columns` and calls `list-mode-init`; it never
   wires the refresh or the staleness function by hand.
+- A collection declaration keeps synchronously available rows separate
+  from the table opener, which may fetch asynchronously, and takes an
+  explicit `resolve` hook for raw input.  It names no command symbols;
+  the project writes its commands, names and autoload cookies.
 - `list-json-init` resets the run state of the buffer, the last-run time
   and the key warning, so a reused buffer starts with a clean table.
 - A JSON column names a `:path` and never the `:key` of a map row.  An
@@ -639,7 +671,9 @@ timestamp test when `ts` is missing.  Run the evil suite by hand inside
 The JSON suite runs `sh` one-liners, so it needs a POSIX shell and no
 other dependency.  It covers both run modes, the failure that keeps the
 printed rows, the key fallback, the staleness policy, the visit action
-and the imenu index.
+and the imenu index.  The collection suite covers choices, completion
+metadata, history, typed-input resolution, stale-row refusal, visit and
+table-open hooks, and needs no optional library.
 
 The map suite covers an alist, a plist and a hash table without a
 dependency, and skips its window and keymap tests unless `map-extras` is

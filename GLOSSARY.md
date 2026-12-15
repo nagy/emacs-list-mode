@@ -15,6 +15,21 @@ The identity of a row, an `equal`-comparable value that the row answers through 
 The tabulated list ID is the key and never the row object, so a refresh that builds new rows keeps point.
 _Avoid_: ID, identity, name
 
+**Collection**:
+The `list-collection` of `list-mode-collection.el`, one declaration of the rows that completion offers, their labels and annotations, their visit action and the opener of the collection table.
+Its synchronous `rows` function serves completion while its `open` function serves the table, which may fetch asynchronously.
+_Avoid_: Source, spec, collection source
+
+**Choice**:
+A cons of candidate text and its row, as `list-collection-choices` answers it.
+The completion table filters the labels of the choices and annotates them from their rows.
+_Avoid_: Candidate, completion item
+
+**Context**:
+The optional argument of a collection entry point that every collection callback receives.
+One collection declaration uses it to serve several parents, projects or scopes.
+_Avoid_: Scope, environment
+
 **Map row**:
 A row whose cells come from the `map.el` protocol, the `list-map-row` of `list-mode-map.el`.
 One wrapper serves an alist, a plist, a hash table and every builtin object that `map-extras` covers.
