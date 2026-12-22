@@ -469,6 +469,11 @@ It prints nothing when the new list compares ~equal~ to the installed one, so po
 Any other list keeps the expansion state of a row that shares its key path, at any depth and even below a collapsed ancestor, and drops the cached child rows, because the new row may print different children.
 A row that answers no row generic fails the print, and the setter puts the previous rows back, so a broken refresh leaves the lines on screen.
 
+* Render hook
+
+The option ~list-mode-after-render-functions~ holds functions that run at the end of every render, after the rows print, point and window positions restore and stale marks apply.
+A derived mode uses the hook to add buffer text of its own, such as a trailing prompt, binding ~inhibit-read-only~ while it edits the table buffer.
+
 * Staleness
 
 A row answers ~list-row-stale-p~ when the data behind it is out of date.

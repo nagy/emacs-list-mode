@@ -270,6 +270,15 @@
   :type 'boolean
   :group 'list)
 
+(defcustom list-mode-after-render-functions nil
+  "Hook run at the end of every render of a list table.
+The hook runs in the table buffer after the rows print, point and
+window positions restore, and stale marks apply.  A mode uses it
+to add buffer text of its own, such as a trailing prompt, with
+`inhibit-read-only' bound as needed."
+  :type 'hook
+  :group 'list)
+
 (defface list-row-placeholder
   '((t :inherit shadow))
   "Face for the row that stands in while child rows load."
@@ -1389,7 +1398,8 @@ WINDOW hints the window whose width decides the columns."
     (when point-path
       (list-mode--restore-point point-path))
     (list-mode--restore-window-records window-records)
-    (list-mode--mark-shown-windows)))
+    (list-mode--mark-shown-windows)
+    (run-hooks 'list-mode-after-render-functions)))
 
 (defun list-mode--render-1 (window)
   "Print the current table into the buffer and fit it for WINDOW."

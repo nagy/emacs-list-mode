@@ -94,6 +94,31 @@
     (should (equal 2 (count-lines (point-min) (point-max))))
     (should (equal "a" (get-text-property (point) 'tabulated-list-id)))))
 
+(ert-deftest list-mode-after-render-functions-run-after-print ()
+  "The render hook runs after each print and may extend the read-only table."
+  (let ((calls 0)
+        (rendered nil))
+    (let ((list-mode-after-render-functions
+           (list (lambda ()
+                   (setq calls (1+ calls))
+                   (push (buffer-string) rendered)
+                   (let ((inhibit-read-only t))
+                     (goto-char (point-max))
+                     (insert "prompt\n"))))))
+      (with-temp-buffer
+        (list-mode-test-mode)
+        (should buffer-read-only)
+        (list-mode-set-rows (list (list-mode-test-row "a" "alpha")))
+        (should (= calls 1))
+        (should (string-match-p "alpha" (car rendered)))
+        (should (string-match-p "prompt" (buffer-string)))
+        (list-mode-reprint)
+        (should (= calls 2))
+        (save-excursion
+          (goto-char (point-min))
+          (should (= (how-many "prompt") 1)))
+        (should (equal (list-mode-test--visible-keys) '("a")))))))
+
 (ert-deftest list-mode-row-at-point-answers-the-row-object ()
   "Point on a printed line hands back the row, its key and its path."
   (let ((row (list-mode-test-row "a" "alpha")))

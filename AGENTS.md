@@ -119,6 +119,8 @@ entry points, so its public names and autoload cookies stay put.
 ### Snapshot
 
 `list-mode--visible` is the only description of what the table prints.
+`list-mode-after-render-functions` runs at the end of `list-mode--render`
+for a derived mode that adds buffer text of its own, such as a prompt.
 `list-mode--entry-by-key` and `list-mode--objects` derive from it, and
 the printer attaches the row, its parent, its depth and its key path to
 the whole line.  A command at point reads those properties and never
