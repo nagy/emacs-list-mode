@@ -164,5 +164,9 @@ selected row then names that row alone."
     (should (eq 'evil-jump-forward
                 (list-mode-evil-test--binding "TAB")))))
 
+(ert-deftest list-mode-evil-mode-declares-its-mode ()
+  "The evil minor mode applies to `list-mode' tables."
+  (should (equal (command-modes 'list-mode-evil-mode) '(list-mode))))
+
 (provide 'list-mode-evil-test)
 ;;; list-mode-evil-test.el ends here

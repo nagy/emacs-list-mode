@@ -406,6 +406,7 @@ keeps no background, because the whole-section highlight of
 
 (defun list-detail-revert (&rest _ignored)
   "Print the details of the row of the buffer again."
+  (declare (modes list-detail-mode))
   (interactive)
   (list-detail-render))
 
@@ -413,6 +414,7 @@ keeps no background, because the whole-section highlight of
 
 (defun list-detail-visit-value ()
   "Open what the value at point stands for."
+  (declare (modes list-detail-mode))
   (interactive)
   (list-detail--check-row)
   (let ((value (list-value-at-point)))
@@ -422,6 +424,7 @@ keeps no background, because the whole-section highlight of
 
 (defun list-detail-copy-value ()
   "Add the value at point, or the line, to the kill ring."
+  (declare (modes list-detail-mode))
   (interactive)
   (list-detail--check-row)
   (let* ((value (list-value-at-point))
@@ -434,6 +437,7 @@ keeps no background, because the whole-section highlight of
 
 (defun list-detail-mouse-visit (event)
   "Visit the value under the mouse EVENT."
+  (declare (modes list-detail-mode))
   (interactive "e")
   (mouse-set-point event)
   (list-detail-visit-value))
@@ -464,6 +468,7 @@ keeps the row, so `g' prints that answer again."
 (defun list-mode-show-detail ()
   "Show the details of the row at point in a detail buffer.
 The row answers the details through `list-row-details'."
+  (declare (modes list-mode))
   (interactive)
   (let ((row (list-mode--command-row)))
     (unless row

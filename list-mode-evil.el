@@ -125,6 +125,7 @@ is the command to run.")
   "Evil bindings for the list table of the current buffer.
 The mode binds the commands of `list-mode' in the normal evil
 state, and the keys of the major mode reach every other state."
+  :interactive (list-mode)
   :lighter nil
   :group 'list
   (when list-mode-evil-mode

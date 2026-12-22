@@ -427,5 +427,10 @@ of the command and its diagnostic arrive on two pipes."
     (with-temp-buffer
       (should (equal default-directory (list-json--directory table))))))
 
+(ert-deftest list-json-commands-declare-their-modes ()
+  "JSON table commands are annotated for `list-json-mode'."
+  (dolist (command '(list-json-refresh list-json-cancel))
+    (should (equal (command-modes command) '(list-json-mode)))))
+
 (provide 'list-mode-json-test)
 ;;; list-mode-json-test.el ends here

@@ -1775,6 +1775,7 @@ and `list-mode-region-rows' answers the rows themselves."
 On the placeholder line of a running fetch, the command reaches the
 row that owns the fetch, and a row whose data went out of date
 signals a `user-error' instead of expanding."
+  (declare (modes list-mode))
   (interactive)
   (let ((row (list-mode--command-row)))
     (unless row
@@ -1787,6 +1788,7 @@ signals a `user-error' instead of expanding."
   "Expand the row at point.
 A row whose data went out of date signals a `user-error' instead of
 expanding."
+  (declare (modes list-mode))
   (interactive)
   (let ((row (list-mode--command-row)))
     (unless row
@@ -1799,6 +1801,7 @@ expanding."
   "Collapse the row at point.
 On the placeholder line of a running fetch, the command reaches the
 row that owns the fetch."
+  (declare (modes list-mode))
   (interactive)
   (let ((row (list-mode--command-row)))
     (unless row
@@ -1811,6 +1814,7 @@ row that owns the fetch."
 The command expands the table when no row is expanded, and collapses
 it otherwise.  A stale row stays as it is, because it cannot load
 child rows."
+  (declare (modes list-mode))
   (interactive)
   (let ((expand (not (list-mode--any-expanded-p))))
     (dolist (entry list-mode--visible)
@@ -1833,6 +1837,7 @@ child rows."
   "Expand every row that the table shows now.
 Call the command again to expand the child rows that it printed.  A
 stale row stays collapsed, because it cannot load child rows."
+  (declare (modes list-mode))
   (interactive)
   (dolist (entry list-mode--visible)
     (let ((row (nth 0 entry)))
@@ -1842,6 +1847,7 @@ stale row stays collapsed, because it cannot load child rows."
 
 (defun list-mode-collapse-all ()
   "Collapse every row that the table shows now."
+  (declare (modes list-mode))
   (interactive)
   (dolist (entry list-mode--visible)
     (list-mode--set-expanded (nth 0 entry) nil))
@@ -1852,6 +1858,7 @@ stale row stays collapsed, because it cannot load child rows."
 On the placeholder line of a running fetch, the command visits the
 row that owns the fetch, and a row whose data went out of date
 signals a `user-error' instead."
+  (declare (modes list-mode))
   (interactive)
   (let ((row (list-mode--command-row)))
     (unless row
@@ -1870,6 +1877,7 @@ therefore lands it beside the table, and one that selects a frame
 or a window has no buffer to place and selects it as
 `list-mode-visit-row' does.  The placeholder line and the stale row
 behave as they do there."
+  (declare (modes list-mode))
   (interactive)
   (let ((display-buffer-overriding-action
          '((display-buffer-reuse-window display-buffer-pop-up-window)
@@ -1898,6 +1906,7 @@ double click then toggles the row instead of opening it."
   "Sort the table by the column of the header click EVENT.
 A header click does not select its window, so the function sorts the
 buffer of the window under the click and never the current buffer."
+  (declare (modes list-mode))
   (interactive "e")
   (let* ((start (event-start event))
          (window (posn-window start))
@@ -1929,12 +1938,14 @@ so a resize keeps it and a flexible column stays flexible."
 (defun list-mode-widen-column (&optional n)
   "Widen the column at point by N characters.
 N defaults to 1."
+  (declare (modes list-mode))
   (interactive "p")
   (list-mode--change-width (or n 1)))
 
 (defun list-mode-narrow-column (&optional n)
   "Narrow the column at point by N characters.
 N defaults to 1."
+  (declare (modes list-mode))
   (interactive "p")
   (list-mode--change-width (- (or n 1))))
 
@@ -1943,6 +1954,7 @@ N defaults to 1."
 With a numeric prefix ARGUMENT, sort by the column with that index,
 counted from 0.  ARGUMENT -1 restores the order that the mode
 supplied."
+  (declare (modes list-mode))
   (interactive "P")
   (let ((number (prefix-numeric-value argument)))
     (cond
@@ -2124,6 +2136,7 @@ it reprints nothing, moves no point and changes no cell.  The base
 calls it after a print and from `pre-redisplay-functions', so a
 table that nothing refreshes still says which row went out of date.
 A table that no window shows has nothing to paint."
+  (declare (modes list-mode))
   (interactive)
   (unless (derived-mode-p 'list-mode)
     (user-error "The current buffer is not a list-mode buffer"))

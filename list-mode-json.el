@@ -613,6 +613,7 @@ to the caller, which waits for the answer itself."
   "Run the command of the current table and print the rows that it answers.
 `revert-buffer', `g' and `auto-revert-mode' reach this function, so
 a declared `:stale' policy re-reads the command on its own."
+  (declare (modes list-json-mode))
   (interactive)
   (unless (list-json-table-p list-json-table)
     (user-error "No JSON table in this buffer"))
@@ -628,6 +629,7 @@ a declared `:stale' policy re-reads the command on its own."
 (defun list-json-cancel ()
   "Kill the command that the current table runs, if any.
 The answer that the killed run would have printed is dropped."
+  (declare (modes list-json-mode))
   (interactive)
   (incf list-json--generation)
   (list-json--stop-timer)

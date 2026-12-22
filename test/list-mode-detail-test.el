@@ -613,5 +613,14 @@ reads `magit-root-section' after every command."
   "The table keymap binds the detail command to `d'."
   (should (eq 'list-mode-show-detail (lookup-key list-mode-map "d"))))
 
+(ert-deftest list-mode-detail-commands-declare-their-modes ()
+  "Detail commands are annotated for their buffers."
+  (dolist (command '(list-detail-revert
+                     list-detail-visit-value
+                     list-detail-copy-value
+                     list-detail-mouse-visit))
+    (should (equal (command-modes command) '(list-detail-mode))))
+  (should (equal (command-modes 'list-mode-show-detail) '(list-mode))))
+
 (provide 'list-mode-detail-test)
 ;;; list-mode-detail-test.el ends here

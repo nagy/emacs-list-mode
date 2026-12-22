@@ -1794,5 +1794,22 @@ that a table needs, so the setter converts it without help."
                                          '(("Note" . -5)))))
     (should (equal '(10 24) (list-mode-test--fitted-widths fitted)))))
 
+(ert-deftest list-mode-commands-declare-their-modes ()
+  "Table commands are annotated for `list-mode'."
+  (dolist (command '(list-mode-toggle-row
+                     list-mode-expand-row
+                     list-mode-collapse-row
+                     list-mode-toggle-all
+                     list-mode-expand-all
+                     list-mode-collapse-all
+                     list-mode-visit-row
+                     list-mode-visit-row-other-window
+                     list-mode-mouse-sort
+                     list-mode-widen-column
+                     list-mode-narrow-column
+                     list-mode-sort
+                     list-mode-mark-stale-rows))
+    (should (equal (command-modes command) '(list-mode)))))
+
 (provide 'list-mode-test)
 ;;; list-mode-test.el ends here
