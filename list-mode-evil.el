@@ -58,6 +58,10 @@
 ;;   S        sort by the column at point
 ;;   <mouse-2> visit the row under the mouse
 ;;
+;; On the editable trailing prompt of `list-mode-prompt.el', RET
+;; submits the prompt in the normal state and the prompt keymap keeps
+;; the other text-editing keys.
+;;
 ;; Design notes for a change in this file:
 ;;
 ;; - `evil-define-key' is a macro, so the table goes through the
@@ -78,6 +82,7 @@
 ;;; Code:
 
 (declare-function evil-define-minor-mode-key "evil" (state mode key def))
+(declare-function list-mode-prompt-submit "list-mode-prompt" ())
 
 ;; Evil defines `evil-define-minor-mode-key' before it provides its
 ;; feature, and `evil-after-load-hook' runs between the two, so a plain
@@ -107,6 +112,9 @@ is the command to run.")
 (defun list-mode-evil--key (key)
   "Return KEY as a key sequence for `define-key'."
   (if (stringp key) (key-parse key) key))
+
+(evil-define-minor-mode-key 'normal 'list-mode-prompt-local-mode
+                            (kbd "RET") #'list-mode-prompt-submit)
 
 (defun list-mode-evil--install ()
   "Bind `list-mode-evil-keys' for the current buffer."

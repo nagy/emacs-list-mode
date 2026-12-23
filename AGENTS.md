@@ -36,14 +36,18 @@ License: AGPL-3.0-or-later.
   map walk with its sections and counts, the folds and the command that
   opens one row's details.
 - `list-mode-ts.el` — optional timestamp layer for the `ts` record.
+- `list-mode-prompt.el` — the optional editable trailing prompt, its
+  read-only prefix, render-time state keeping, keymap and string
+  history.
 - `list-mode-evil.el` — optional evil layer, one local minor mode.
 - `test/` — `list-mode-test.el` for the library, `list-mode-value-test.el`
   for the typed values, `list-mode-detail-test.el` for the detail
   buffer, `list-mode-map-test.el` for the map row,
   `list-mode-collection-test.el` for the collection layer,
-  `list-mode-demo-test.el` for the demo, `list-mode-evil-test.el` for
-  the evil layer, and `list-mode-test-helper.el` for the fixture row,
-  the fixture mode and the macros.
+  `list-mode-demo-test.el` for the demo, `list-mode-prompt-test.el`
+  for the trailing prompt, `list-mode-evil-test.el` for the evil layer,
+  and `list-mode-test-helper.el` for the fixture row, the fixture
+  modes and the macros.
 - `flake.nix` — the flake parts of the house `common` input: package
   build, ERT check, package-lint, checkdoc, devShell, treefmt.
 
@@ -119,8 +123,11 @@ entry points, so its public names and autoload cookies stay put.
 ### Snapshot
 
 `list-mode--visible` is the only description of what the table prints.
-`list-mode-after-render-functions` runs at the end of `list-mode--render`
-for a derived mode that adds buffer text of its own, such as a prompt.
+`list-mode-before-render-functions` runs at the start of
+`list-mode--render`, before the print erases the buffer, and
+`list-mode-after-render-functions` runs at the end, after point and
+window positions restore, for a derived mode that adds buffer text of
+its own, such as a prompt.
 `list-mode--entry-by-key` and `list-mode--objects` derive from it, and
 the printer attaches the row, its parent, its depth and its key path to
 the whole line.  A command at point reads those properties and never
@@ -130,6 +137,23 @@ it expands the rows above a key path and moves point to the line of the
 deepest key, so a bookmark record or another mode opens the row that it
 names.  It answers nil while a fetch above the target still loads, and
 the caller retries when the answer arrives.
+
+### Prompt
+
+`list-mode-prompt.el` adds one editable trailing prompt line below a
+table and owns only its buffer mechanics.  A derived mode sets
+`list-mode-prompt-prefix-function`, `list-mode-prompt-submit-function`,
+`list-mode-prompt-enabled-function` and `list-mode-prompt-disabled-text`,
+then enables `list-mode-prompt-mode`.  The prompt records its draft,
+point offset and non-selected window points in
+`list-mode-before-render-functions`, writes itself back in
+`list-mode-after-render-functions`, marks the table text read-only and
+keeps a local minor mode with the prompt keymap active only while point
+is on the prompt line, including a disabled prompt.  The mode supplies
+the meaning of the prompt and its history contents; the prompt supplies
+previous and next history navigation over strings.  The evil layer
+binds normal-state `RET` on `list-mode-prompt-local-mode` to
+`list-mode-prompt-submit`.
 
 ### Staleness
 
@@ -627,6 +651,17 @@ detail buffer renders values and reads no column.
   maintainers in `flake.nix`.  `nagy.emacs` reads them from the header of
   `list-mode.el`, and it stops evaluation on a missing `Version:` or
   summary and on a maintainer address that nixpkgs does not know.
+- The prompt module owns buffer mechanics and no shell or application
+  semantics.  `list-mode` keeps its table focus and gains only the paired
+  render hooks; the prompt reads its state at the render boundary rather
+  than tracking every buffer change through a post-command and
+  after-change pair.  The prompt input is not read-only text and the
+  table is not a globally read-only buffer, so the prompt marks the table
+  text read-only after each render.
+- The prompt history is a buffer-local list of strings, newest first,
+  with its browsing index and draft kept separately.  `list-mode-prompt-set-input`
+  resets the browsing state so a programmatic recall or submit cannot
+  leave a stale history index behind.
 - The evil layer stays optional: keep the dependency out of the package
   headers, and name evil in `nagy.emacs.buildRequires` so the build and
   the check still load it.
@@ -675,6 +710,10 @@ through the wrapper that the ERT phase runs.  `magit-section` comes from
 the package header, so the build installs it for every suite.  The value suite skips its
 timestamp test when `ts` is missing.  Run the evil suite by hand inside
 `nix develop`.
+
+The prompt suite covers rendering, editing, keymaps, reprint state,
+non-selected window points, recentering, disabled prompts and history,
+and needs no optional library.
 
 The JSON suite runs `sh` one-liners, so it needs a POSIX shell and no
 other dependency.  It covers both run modes, the failure that keeps the

@@ -168,5 +168,34 @@ selected row then names that row alone."
   "The evil minor mode applies to `list-mode' tables."
   (should (equal (command-modes 'list-mode-evil-mode) '(list-mode))))
 
+(ert-deftest list-mode-evil-prompt-submits-and-keeps-table-keys ()
+  "On the prompt, RET submits, while table rows keep the table keys."
+  (let ((list-mode-test-prompt-prefix "$ ")
+        (list-mode-test-prompt-disabled-text "[disabled]")
+        (list-mode-test-prompt-enabled t)
+        (list-mode-test-prompt-submissions nil))
+    (with-temp-buffer
+      (list-mode-test-prompt-mode)
+      (list-mode-set-rows (list (list-mode-test-row "a" "alpha")))
+      (evil-normal-state)
+      (should (list-mode-prompt-in-prompt-p))
+      (should (eq (list-mode-evil-test--binding "RET")
+                  'list-mode-prompt-submit))
+      (evil-insert-state)
+      (should (eq (list-mode-evil-test--binding "RET")
+                  'list-mode-prompt-submit))
+      (should (eq (list-mode-evil-test--binding "a")
+                  'list-mode-prompt-self-insert))
+      (list-mode-prompt-set-input "echo hi")
+      (list-mode-prompt-submit)
+      (should (equal list-mode-test-prompt-submissions '("echo hi")))
+      (evil-normal-state)
+      (goto-char (point-min))
+      (run-hooks 'post-command-hook)
+      (should (eq (list-mode-evil-test--binding "RET")
+                  'list-mode-visit-row))
+      (should (eq (list-mode-evil-test--binding "d")
+                  'list-mode-show-detail)))))
+
 (provide 'list-mode-evil-test)
 ;;; list-mode-evil-test.el ends here

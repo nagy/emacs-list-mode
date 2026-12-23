@@ -3,7 +3,7 @@
 ;; Copyright (C) 2026  Daniel Nagy
 
 ;; Author: Daniel Nagy <danielnagy@posteo.de>
-;; Version: 0.1.0
+;; Version: 0.2.0
 ;; Package-Requires: ((emacs "31.1") (magit-section "4.7.0"))
 ;; Keywords: convenience
 ;; URL: https://github.com/nagy/emacs-list-mode
@@ -268,6 +268,14 @@
 (defcustom list-mode-fit-columns t
   "Non-nil if the columns of a list table fit the window."
   :type 'boolean
+  :group 'list)
+
+(defcustom list-mode-before-render-functions nil
+  "Hook run before every render of a list table erases the buffer.
+The hook runs in the table buffer before the rows print and before
+the window positions restore, so a mode records the state of
+buffer text outside the rows, such as a trailing prompt."
+  :type 'hook
   :group 'list)
 
 (defcustom list-mode-after-render-functions nil
@@ -1392,6 +1400,7 @@ ancestor of that row, and a dead window is skipped."
 WINDOW hints the window whose width decides the columns."
   (when (zerop (length (or list-mode--base-columns list-mode-columns)))
     (user-error "The table has no column; call `list-mode-init'"))
+  (run-hooks 'list-mode-before-render-functions)
   (let ((point-path (list-mode-key-path-at-point))
         (window-records (list-mode--window-records)))
     (list-mode--render-1 window)

@@ -11,6 +11,7 @@ A row expands into child rows, to any depth, and a mode may load those child row
 A row whose data went away answers so, and the table dims it without refreshing itself.
 A row may also answer its details as a map, and the detail buffer prints that map with aligned labels and with values that their type renders.
 A collection declaration offers the rows of a table through completion as well as through the table itself.
+A mode may also add an editable trailing prompt below the table.
 
 * Installation
 
@@ -469,10 +470,52 @@ It prints nothing when the new list compares ~equal~ to the installed one, so po
 Any other list keeps the expansion state of a row that shares its key path, at any depth and even below a collapsed ancestor, and drops the cached child rows, because the new row may print different children.
 A row that answers no row generic fails the print, and the setter puts the previous rows back, so a broken refresh leaves the lines on screen.
 
-* Render hook
+* Render hooks
 
+The option ~list-mode-before-render-functions~ holds functions that run at the start of every render, before the print erases the buffer, so a mode records state of buffer text outside the rows.
 The option ~list-mode-after-render-functions~ holds functions that run at the end of every render, after the rows print, point and window positions restore and stale marks apply.
-A derived mode uses the hook to add buffer text of its own, such as a trailing prompt, binding ~inhibit-read-only~ while it edits the table buffer.
+A derived mode uses the hooks to add buffer text of its own, such as a trailing prompt, binding ~inhibit-read-only~ while it edits the table buffer.
+
+* Prompt
+
+~list-mode-prompt.el~ adds one editable trailing prompt line below the table.
+A derived mode sets its callbacks before it enables ~list-mode-prompt-mode~:
+
+#+begin_src emacs-lisp
+(require 'list-mode-prompt)
+(setq-local list-mode-prompt-prefix-function
+            (lambda () "/tmp $ "))
+(setq-local list-mode-prompt-submit-function
+            (lambda (input) (message "%s" input)))
+(setq-local list-mode-prompt-enabled-function
+            (lambda () session-live))
+(setq-local list-mode-prompt-disabled-text "[session ended]")
+(list-mode-prompt-mode 1)
+#+end_src
+
+The prompt is appended after every render and keeps its draft, point offset and the point of every window that shows it.
+The table text is read-only, the prefix is read-only and intangible, and the prompt input is editable.
+The prompt keymap turns on only while point is on the prompt line, so text insertion, ~RET~, ~M-p~, ~M-n~, ~DEL~ and the other editing keys work there while the table keeps its keys elsewhere.
+A disabled prompt keeps the prompt keymap on its read-only disabled text, so table commands do not run there.
+A ~list-mode-prompt-enabled-function~ that answers nil renders the read-only ~list-mode-prompt-disabled-text~ instead, and the prompt keeps its last draft for when it becomes editable again.
+A nil ~list-mode-prompt-enabled-function~ makes the prompt always editable.
+
+| Name                                     | Meaning                                            |
+|------------------------------------------+----------------------------------------------------|
+| ~list-mode-prompt-prefix-function~        | Function that returns the read-only prefix         |
+| ~list-mode-prompt-submit-function~        | Function called with the submitted input           |
+| ~list-mode-prompt-enabled-function~       | Function that says whether the prompt is editable  |
+| ~list-mode-prompt-disabled-text~          | Read-only text shown while the prompt is disabled  |
+| ~list-mode-prompt-input~                  | The current prompt input                           |
+| ~list-mode-prompt-set-input~              | Replace the prompt input and focus it              |
+| ~list-mode-prompt-in-prompt-p~            | Non-nil when point is on the prompt                |
+| ~list-mode-prompt-submit~                 | Run the submit function on the current input       |
+| ~list-mode-prompt-previous~, ~list-mode-prompt-next~ | Walk the prompt history                   |
+| ~list-mode-prompt-add-history~            | Add an input to the history                        |
+| ~list-mode-prompt-clear-history~          | Clear the prompt history                           |
+
+The history is a buffer-local list of submitted strings, newest first.
+The mode decides what counts as a submitted input: ~list-mode-prompt-add-history~ pushes one and ~list-mode-prompt-set-input~ starts browsing over.
 
 * Staleness
 
@@ -554,6 +597,7 @@ While ~list-mode-evil-auto-enable~ holds, which is the default, ~list-mode-evil-
 Set the option to ~nil~ before evil loads to keep the bindings off until a call to ~list-mode-evil-mode~.
 In the normal state it binds ~TAB~ to the toggle, ~RET~ to the visit, ~o~ to the visit in another window, ~d~ to the details, ~S~ to the sort, and ~zo~, ~zc~, ~za~, ~zR~ and ~zM~ to the expansion commands.
 The evil motions keep their meaning.
+On an editable trailing prompt of ~list-mode-prompt.el~, the normal-state ~RET~ submits the prompt, and the prompt keymap keeps the other text-editing keys.
 
 * Development
 

@@ -94,6 +94,18 @@
     (should (equal 2 (count-lines (point-min) (point-max))))
     (should (equal "a" (get-text-property (point) 'tabulated-list-id)))))
 
+(ert-deftest list-mode-before-render-functions-run-before-erase ()
+  "The render hook reads the buffer before the print replaces it."
+  (let ((seen nil))
+    (let ((list-mode-before-render-functions
+           (list (lambda () (push (buffer-string) seen)))))
+      (with-temp-buffer
+        (list-mode-test-mode)
+        (list-mode-set-rows (list (list-mode-test-row "a" "alpha")))
+        (should (equal (car seen) ""))
+        (list-mode-set-rows (list (list-mode-test-row "b" "beta")))
+        (should (string-match-p "alpha" (car seen)))))))
+
 (ert-deftest list-mode-after-render-functions-run-after-print ()
   "The render hook runs after each print and may extend the read-only table."
   (let ((calls 0)

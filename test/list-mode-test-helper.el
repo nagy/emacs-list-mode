@@ -34,6 +34,7 @@
 ;;; Code:
 
 (require 'list-mode)
+(require 'list-mode-prompt)
 
 (cl-defstruct (list-mode-test-row (:include list-row)
                                   (:constructor list-mode-test-row-create))
@@ -136,6 +137,33 @@ column that sorts and a flexible last column without a sorter."
                ("Note" 0 nil)])
   (setq-local list-mode-default-sort-key list-mode-test-sort)
   (list-mode-init))
+
+(defvar list-mode-test-prompt-prefix "$ "
+  "Prefix that the prompt fixture mode prints.")
+
+(defvar list-mode-test-prompt-disabled-text "[disabled]"
+  "Disabled text of the prompt fixture mode.")
+
+(defvar list-mode-test-prompt-enabled t
+  "Non-nil when the prompt fixture mode is editable.")
+
+(defvar list-mode-test-prompt-submissions nil
+  "Inputs that the prompt fixture mode received, newest first.")
+
+(define-derived-mode list-mode-test-prompt-mode list-mode-test-mode
+  "List-Test-Prompt"
+  "Fixture mode of the prompt suite."
+  :interactive nil
+  (setq-local list-mode-prompt-prefix-function
+              (lambda () list-mode-test-prompt-prefix))
+  (setq-local list-mode-prompt-submit-function
+              (lambda (input)
+                (push input list-mode-test-prompt-submissions)))
+  (setq-local list-mode-prompt-enabled-function
+              (lambda () list-mode-test-prompt-enabled))
+  (setq-local list-mode-prompt-disabled-text
+              list-mode-test-prompt-disabled-text)
+  (list-mode-prompt-mode 1))
 
 (defmacro list-mode-test--with-table (rows &rest body)
   "Print ROWS in a fresh fixture table and run BODY.
