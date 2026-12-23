@@ -45,7 +45,7 @@
 ;; Design notes for a change in this file:
 ;;
 ;; - The prompt records its state in `list-mode-before-render-functions'
-;;   before `tabulated-list-print' erases the buffer, and writes itself
+;;   before the table render replaces the buffer text, and writes itself
 ;;   back in `list-mode-after-render-functions'.  The state is read
 ;;   from the buffer at the render boundary, not tracked after every
 ;;   command, so a programmatic render sees the same text that point
@@ -198,7 +198,7 @@ and, when the prompt is editable, its offset from the input start."
       (nreverse records))))
 
 (defun list-mode-prompt--before-render ()
-  "Record the prompt state before the table render erases the buffer."
+  "Record the prompt state before the table render replaces its text."
   (when-let* ((start (list-mode-prompt--prompt-start)))
     (let ((point (point)))
       (setq-local list-mode-prompt--active (>= point start))

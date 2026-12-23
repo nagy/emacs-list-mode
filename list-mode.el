@@ -206,6 +206,12 @@
 ;;   selected window keeps its point through the buffer point, while a
 ;;   row that moved keeps its key and a row that left falls back to the
 ;;   nearest printed ancestor.
+;; - A reprint keeps the unchanged prefix lines in place when the
+;;   fitted column format and padding stay the same.  It compares the
+;;   line signatures of the last render with the new ones, restamps the
+;;   kept lines with the new row objects, and replaces only the suffix
+;;   that changed.  A fake header line, a format change or a table with
+;;   no kept line falls back to `tabulated-list-print'.
 ;; - `list-mode-region-rows' takes its far end from the larger of
 ;;   point and mark, because a linewise evil range puts that end on the
 ;;   line below the selection until `:exclude-newline' pulls it back,
@@ -271,7 +277,7 @@
   :group 'list)
 
 (defcustom list-mode-before-render-functions nil
-  "Hook run before every render of a list table erases the buffer.
+  "Hook run before every render of a list table replaces its text.
 The hook runs in the table buffer before the rows print and before
 the window positions restore, so a mode records the state of
 buffer text outside the rows, such as a trailing prompt."
@@ -634,6 +640,23 @@ poll.  `list-mode-init' empties it.")
 hold exactly these keys, so a refresh that cannot clear the
 staleness stops `auto-revert-mode' from printing the table again on
 every poll.")
+
+(defvar-local list-mode--rendered-p nil
+  "Non-nil after a successful render of the current table.")
+
+(defvar-local list-mode--render-lines nil
+  "Signatures of the printed table lines of the last render.
+`list-mode--line-signature' builds one answer per line, in display
+order, so the next render can keep the unchanged prefix in place.")
+
+(defvar-local list-mode--render-format nil
+  "Fitted column format of the last render, or nil before one.")
+
+(defvar-local list-mode--render-padding nil
+  "Value of `tabulated-list-padding' at the last render.")
+
+(defvar-local list-mode--render-header-line nil
+  "Value of `tabulated-list-use-header-line' at the last render.")
 
 ;;; Small helpers
 
@@ -1326,10 +1349,12 @@ Return non-nil when the function found the line."
 this function acts only when the row key left the table, as it does
 when a child fetch replaces its placeholder or a collapse hides the
 subtree.  A row that kept its key under another parent keeps the
-point that the print gave it."
+point that the print gave it, and a row with no printed ancestor
+falls back to `point-min'."
   (unless (list-mode--printed-key-p (car (last path)))
-    (when-let* ((target (list-mode--nearest-path path)))
-      (list-mode--goto-path target))))
+    (if-let* ((target (list-mode--nearest-path path)))
+        (list-mode--goto-path target)
+      (goto-char (point-min)))))
 
 (defun list-mode--position-record (position)
   "Return the key path and column of the row at POSITION.
@@ -1383,12 +1408,14 @@ ancestor of that row, and a dead window is skipped."
           (start-record (nth 2 record)))
       (when (window-live-p window)
         (when-let* ((position (and start-record
-                                   (list-mode--position-for-path
-                                    (car start-record)))))
+                                   (or (list-mode--position-for-path
+                                        (car start-record))
+                                       (point-min)))))
           (set-window-start window position))
         (when-let* ((position (and point-record
-                                   (list-mode--position-for-path
-                                    (car point-record)))))
+                                   (or (list-mode--position-for-path
+                                        (car point-record))
+                                       (point-min)))))
           (set-window-point window
                             (save-excursion
                               (goto-char position)
@@ -1409,6 +1436,162 @@ WINDOW hints the window whose width decides the columns."
     (list-mode--restore-window-records window-records)
     (list-mode--mark-shown-windows)
     (run-hooks 'list-mode-after-render-functions)))
+
+(defun list-mode--line-signature (entry)
+  "Return a comparable signature of the printed line ENTRY.
+ENTRY is one item of `list-mode--visible'.  Two signatures equal
+under `list-mode--signature-equal-p' print the same line, with the
+same cells, faces, help text and mouse face."
+  (let ((row (nth 0 entry)))
+    (list (nth 3 entry)
+          (nth 1 entry)
+          (nth 4 entry)
+          (list-row-help-echo row)
+          (list-row-mouse-face row))))
+
+(defun list-mode--signature-equal-p (first second)
+  "Return non-nil when printed-line signatures FIRST and SECOND match."
+  (and (equal (nth 0 first) (nth 0 second))
+       (= (nth 1 first) (nth 1 second))
+       (equal-including-properties (nth 2 first) (nth 2 second))
+       (equal (nth 3 first) (nth 3 second))
+       (equal (nth 4 first) (nth 4 second))))
+
+(defun list-mode--common-prefix-length (old new)
+  "Return the number of leading lines that signatures OLD and NEW share."
+  (let ((count 0))
+    (while (and old new
+                (list-mode--signature-equal-p (car old) (car new)))
+      (setq count (1+ count)
+            old (cdr old)
+            new (cdr new)))
+    count))
+
+(defun list-mode--update-printed-line (entry start end)
+  "Update ENTRY on the printed line from START to END.
+The line text stays as it is, so a partial render hands commands at
+point the new row object without erasing the line."
+  (let ((row (nth 0 entry))
+        (help (list-row-help-echo (nth 0 entry))))
+    (put-text-property start end 'tabulated-list-id (list-row-key row))
+    (put-text-property start end 'tabulated-list-entry (nth 4 entry))
+    (put-text-property start end 'list-mode-row row)
+    (put-text-property start end 'list-mode-depth (nth 1 entry))
+    (put-text-property start end 'list-mode-parent (nth 2 entry))
+    (put-text-property start end 'list-mode-key-path (nth 3 entry))
+    (when help
+      (put-text-property start end 'help-echo help))))
+
+(defun list-mode--partial-format-p (format)
+  "Return non-nil when FORMAT can print a suffix without a full pass.
+A right-aligned column measures the cells of its neighbors to fit
+the previous column, so a suffix print cannot decide every width
+from its own rows alone."
+  (let ((index 0)
+        (safe t))
+    (while (and safe (< index (length format)))
+      (when (plist-get (nthcdr 3 (aref format index)) :right-align)
+        (setq safe nil))
+      (setq index (1+ index)))
+    safe))
+
+(defun list-mode--prefix-matches-p (lines count)
+  "Return non-nil when LINES matches the first COUNT printed lines.
+LINES holds the signatures of the last render, so a foreign print
+or a sort outside the renderer makes the prefix stale."
+  (save-excursion
+    (goto-char (point-min))
+    (let ((index 0)
+          (matches t))
+      (while (and matches (< index count))
+        (let* ((start (line-beginning-position))
+               (signature (nth index lines))
+               (path (nth 0 signature))
+               (key (car (last path))))
+          (setq matches
+                (and (equal (get-text-property start 'list-mode-key-path)
+                            path)
+                     (eql (get-text-property start 'list-mode-depth)
+                          (nth 1 signature))
+                     (equal (get-text-property start 'tabulated-list-id)
+                            key)
+                     (equal-including-properties
+                      (get-text-property start 'tabulated-list-entry)
+                      (nth 2 signature)))))
+        (forward-line 1)
+        (setq index (1+ index)))
+      matches)))
+
+(defun list-mode--render-partial (previous-lines new-lines format)
+  "Replace the changed suffix of the table and return non-nil.
+PREVIOUS-LINES holds the signatures of the lines that the buffer
+shows, NEW-LINES those of the rows about to print, and FORMAT the
+fitted column format.  The unchanged prefix lines stay in place;
+only the rest of the buffer is deleted and printed again.  Return
+nil when the buffer no longer holds the previous table or when nothing
+of the old table can be kept, so the caller prints the whole table."
+  (let* ((prefix (list-mode--common-prefix-length previous-lines new-lines))
+         (old-count (length previous-lines)))
+    (when (and (> prefix 0)
+               (<= prefix old-count)
+               tabulated-list-use-header-line
+               (eq list-mode--render-header-line t)
+               (list-mode--partial-format-p format))
+      (let ((suffix-start nil)
+            (table-end nil)
+            (point-position (point))
+            (point-path (list-mode-key-path-at-point))
+            (point-column (current-column)))
+        (save-excursion
+          (goto-char (point-min))
+          (when (zerop (forward-line old-count))
+            (setq table-end (point))
+            (goto-char (point-min))
+            (forward-line prefix)
+            (setq suffix-start (line-beginning-position))))
+        (when (and suffix-start table-end
+                   (<= suffix-start table-end)
+                   (list-mode--prefix-matches-p previous-lines prefix))
+          (let ((point-key (and point-path (car (last point-path))))
+                (suffix-entries nil))
+            (setq-local list-mode--rendered-p nil)
+            (let ((inhibit-read-only t))
+              (save-excursion
+                (goto-char (point-min))
+                (let ((visible list-mode--visible)
+                      (entries tabulated-list-entries))
+                  (dotimes (_ prefix)
+                    (list-mode--take-line (car (car entries)))
+                    (let ((start (line-beginning-position))
+                          (end (min (1+ (line-end-position)) (point-max))))
+                      (list-mode--update-printed-line (car visible) start end))
+                    (setq visible (cdr visible)
+                          entries (cdr entries))
+                    (forward-line 1))
+                  (setq suffix-entries entries)))
+              (goto-char suffix-start)
+              (delete-region suffix-start (point-max))
+              (dolist (entry suffix-entries)
+                (list-mode--print-entry (car entry) (cadr entry)))
+              (set-buffer-modified-p nil))
+            (cond
+             ((< point-position suffix-start)
+              (goto-char point-position))
+             (point-path
+              (when-let* ((entry (gethash point-key
+                                          list-mode--entry-by-key))
+                          (path (nth 3 entry)))
+                (when (list-mode--goto-path path)
+                  (move-to-column (or point-column 0)))))
+             (t
+              (goto-char (point-min))))
+            (setq-local list-mode--render-lines new-lines
+                        list-mode--render-format format
+                        list-mode--render-padding tabulated-list-padding
+                        list-mode--render-header-line
+                        tabulated-list-use-header-line
+                        list-mode--rendered-p t)
+            t))))))
 
 (defun list-mode--render-1 (window)
   "Print the current table into the buffer and fit it for WINDOW."
@@ -1437,11 +1620,24 @@ WINDOW hints the window whose width decides the columns."
           (puthash key entry list-mode--entry-by-key))
         (push (list key (nth 4 entry)) entries)))
     (setq-local tabulated-list-entries (nreverse entries)))
-  (setq-local tabulated-list-format
-              (list-mode--fit-format tabulated-list-entries window))
-  (list-mode--init-header)
-  (let ((tabulated-list-sort-key nil))
-    (tabulated-list-print t)))
+  (let* ((format (list-mode--fit-format tabulated-list-entries window))
+         (new-lines (mapcar #'list-mode--line-signature
+                            list-mode--visible)))
+    (setq-local tabulated-list-format format)
+    (list-mode--init-header)
+    (unless (and list-mode--rendered-p
+                 (equal list-mode--render-format format)
+                 (equal list-mode--render-padding tabulated-list-padding)
+                 (list-mode--render-partial list-mode--render-lines new-lines
+                                            format))
+      (setq-local list-mode--rendered-p nil)
+      (let ((tabulated-list-sort-key nil))
+        (tabulated-list-print t))
+      (setq-local list-mode--render-lines new-lines
+                  list-mode--render-format format
+                  list-mode--render-padding tabulated-list-padding
+                  list-mode--render-header-line tabulated-list-use-header-line
+                  list-mode--rendered-p t))))
 
 ;;; The mode
 
@@ -1509,6 +1705,11 @@ at nil.
   (setq-local list-mode--face-warnings (make-hash-table :test #'equal))
   (setq-local list-mode--cell-warnings (make-hash-table :test #'equal))
   (setq-local list-mode--reverted-stale nil)
+  (setq-local list-mode--rendered-p nil)
+  (setq-local list-mode--render-lines nil)
+  (setq-local list-mode--render-format nil)
+  (setq-local list-mode--render-padding nil)
+  (setq-local list-mode--render-header-line nil)
   (list-value--install-things)
   (add-hook 'pre-redisplay-functions #'list-mode--pre-redisplay nil t)
   (add-hook 'context-menu-functions #'list-mode-context-menu nil t))
@@ -1531,6 +1732,11 @@ prints its first table."
   (setq-local list-mode--face-warnings (make-hash-table :test #'equal))
   (setq-local list-mode--cell-warnings (make-hash-table :test #'equal))
   (setq-local list-mode--reverted-stale nil)
+  (setq-local list-mode--rendered-p nil)
+  (setq-local list-mode--render-lines nil)
+  (setq-local list-mode--render-format nil)
+  (setq-local list-mode--render-padding nil)
+  (setq-local list-mode--render-header-line nil)
   (setq-local list-mode--sort-key
               (when list-mode-default-sort-key
                 (cons (car list-mode-default-sort-key)
@@ -1580,7 +1786,9 @@ before."
 
 (defun list-mode-reprint (&optional window)
   "Print the rows of the current table again.
-WINDOW hints the window whose width decides the columns."
+WINDOW hints the window whose width decides the columns.  Keep the
+unchanged prefix lines in place and replace only the changed suffix
+when the columns did not change; print the whole table otherwise."
   (unless (derived-mode-p 'list-mode)
     (user-error "The current buffer is not a list-mode buffer"))
   (list-mode--render window))

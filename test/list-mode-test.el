@@ -163,6 +163,21 @@
     (forward-line 1)
     (should (equal "b" (list-mode-key-at-point)))))
 
+(ert-deftest list-mode-reprint-after-a-foreign-sort-keeps-rows-aligned ()
+  "A reprint falls back after a print that the renderer did not make."
+  (list-mode-test--with-table (list (list-mode-test-row "b" "beta")
+                                    (list-mode-test-row "a" "alpha"))
+    (tabulated-list-sort 0)
+    (goto-char (point-min))
+    (should (equal "a" (list-mode-key-at-point)))
+    (list-mode-reprint)
+    (goto-char (point-min))
+    (should (equal "b" (list-mode-key-at-point)))
+    (should (string-match-p "beta" (list-mode-test--line)))
+    (forward-line 1)
+    (should (equal "a" (list-mode-key-at-point)))
+    (should (string-match-p "alpha" (list-mode-test--line)))))
+
 (ert-deftest list-mode-pads-a-short-cell-answer ()
   "A row that answers one cell prints the other columns empty."
   (let ((row (make-list-mode-test-tiny-row :key "t" :label "tiny")))
@@ -617,6 +632,94 @@
     (should (equal '("Name" . t) (list-mode-sort-key)))))
 
 ;;; Refresh
+
+(ert-deftest list-mode-reprint-keeps-an-unchanged-prefix ()
+  "A reprint keeps the prefix lines and updates only the suffix."
+  (let ((row-a (list-mode-test-row "a" "alpha"))
+        (row-b (list-mode-test-row "b" "beta"))
+        (row-c (list-mode-test-row "c" "gamma")))
+    (list-mode-test--with-table (list row-a row-b row-c)
+      (let ((inhibit-read-only t))
+        (put-text-property (point-min) (line-end-position)
+                           'list-mode-test-prefix t))
+      (let ((erased nil)
+            (original (symbol-function 'erase-buffer)))
+        (cl-letf (((symbol-function 'erase-buffer)
+                   (lambda ()
+                     (setq erased t)
+                     (funcall original))))
+          (let ((fresh-a (list-mode-test-row "a" "alpha"))
+                (fresh-b (list-mode-test-row "b" "beta"))
+                (fresh-c (list-mode-test-row "c" "gamma" :note "two")))
+            (list-mode-set-rows (list fresh-a fresh-b fresh-c))
+            (should-not erased)
+            (should (eq t (get-text-property (point-min)
+                                             'list-mode-test-prefix)))
+            (should (eq fresh-a (list-mode-row-at-point)))
+            (list-mode-test--goto-row "c")
+            (should (eq fresh-c (list-mode-row-at-point)))
+            (should (equal "two"
+                           (aref (list-row-cells fresh-c list-mode-columns)
+                                 2)))))))))
+
+(ert-deftest list-mode-partial-reprint-keeps-point-and-column ()
+  "A partial reprint keeps point on a prefix or suffix row."
+  (list-mode-test--with-table
+      (list (list-mode-test-row "a" "alpha")
+            (list-mode-test-row "b" "beta")
+            (list-mode-test-row "c" "gamma"))
+    (list-mode-test--goto-row "a")
+    (forward-char 4)
+    (list-mode-set-rows
+     (list (list-mode-test-row "a" "alpha")
+           (list-mode-test-row "b" "beta")
+           (list-mode-test-row "c" "gamma" :note "two")))
+    (should (equal "a" (list-mode-key-at-point)))
+    (should (= 4 (current-column)))
+    (list-mode-test--goto-row "c")
+    (forward-char 3)
+    (list-mode-set-rows
+     (list (list-mode-test-row "a" "alpha")
+           (list-mode-test-row "b" "beta")
+           (list-mode-test-row "c" "gamma" :note "three")))
+    (should (equal "c" (list-mode-key-at-point)))
+    (should (= 3 (current-column)))))
+
+(ert-deftest list-mode-partial-reprint-point-on-deleted-top-row-goes-to-min ()
+  "Removing the top row at point leaves point at the start of the table."
+  (list-mode-test--with-table
+      (list (list-mode-test-row "a" "alpha")
+            (list-mode-test-row "b" "beta")
+            (list-mode-test-row "c" "gamma"))
+    (list-mode-test--goto-row "c")
+    (list-mode-set-rows
+     (list (list-mode-test-row "a" "alpha")
+           (list-mode-test-row "b" "beta")))
+    (should (= (point) (point-min)))
+    (should (equal "a" (list-mode-key-at-point)))))
+
+(ert-deftest list-mode-right-aligned-table-reprints-whole-table ()
+  "A right-aligned column falls back to a full print."
+  (with-temp-buffer
+    (list-mode-test-mode)
+    (setq-local list-mode-columns
+                [("Name" 8 nil)
+                 ("Size" 6 t :right-align t)
+                 ("Note" 0 nil)])
+    (list-mode-init)
+    (list-mode-set-rows
+     (list (list-mode-test-row "a" "abcdefgh" :size 1)
+           (list-mode-test-row "b" "beta" :size 2)))
+    (let ((erased nil)
+          (original (symbol-function 'erase-buffer)))
+      (cl-letf (((symbol-function 'erase-buffer)
+                 (lambda ()
+                   (setq erased t)
+                   (funcall original))))
+        (list-mode-set-rows
+         (list (list-mode-test-row "a" "abcdefgh" :size 1)
+               (list-mode-test-row "b" "beta" :size 123456))))
+      (should erased))))
 
 (ert-deftest list-mode-set-rows-keeps-point-on-the-same-key ()
   "A rebuild keeps point on the row of the same key."

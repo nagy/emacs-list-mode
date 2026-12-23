@@ -126,6 +126,30 @@
     (should-not list-mode-prompt-local-mode)
     (should (equal (list-mode-prompt-input) "echo draft"))))
 
+(ert-deftest list-mode-prompt-partial-reprint-keeps-prefix-and-draft ()
+  "A partial reprint keeps the prefix lines and the prompt state."
+  (list-mode-prompt-test--with-buffer
+      (list (list-mode-test-row "a" "alpha")
+            (list-mode-test-row "b" "beta"))
+    (let ((inhibit-read-only t))
+      (put-text-property (point-min) (line-end-position)
+                         'list-mode-test-prefix t))
+    (list-mode-prompt-set-input "echo draft")
+    (let ((erased nil)
+          (original (symbol-function 'erase-buffer)))
+      (cl-letf (((symbol-function 'erase-buffer)
+                 (lambda ()
+                   (setq erased t)
+                   (funcall original))))
+        (list-mode-set-rows
+         (list (list-mode-test-row "a" "alpha")
+               (list-mode-test-row "b" "beta" :note "changed"))))
+      (should-not erased))
+    (should (eq t (get-text-property (point-min)
+                                     'list-mode-test-prefix)))
+    (should (equal (list-mode-prompt-input) "echo draft"))
+    (should (list-mode-prompt-in-prompt-p))))
+
 (ert-deftest list-mode-prompt-reprint-keeps-window-prompt-point ()
   "A reprint keeps the prompt point of a window that is not selected."
   (let ((list-mode-test-prompt-prefix "$ ")

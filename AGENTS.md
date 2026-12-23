@@ -124,7 +124,7 @@ entry points, so its public names and autoload cookies stay put.
 
 `list-mode--visible` is the only description of what the table prints.
 `list-mode-before-render-functions` runs at the start of
-`list-mode--render`, before the print erases the buffer, and
+`list-mode--render`, before the print replaces the table text, and
 `list-mode-after-render-functions` runs at the end, after point and
 window positions restore, for a derived mode that adds buffer text of
 its own, such as a prompt.
@@ -430,6 +430,20 @@ and status, and visits the chosen row through its `list-row-visit`.
   the print; the selected window keeps its point through the buffer
   point.  A row that moved under another parent follows its key, and a
   row that left falls back to the nearest printed ancestor.
+- A reprint keeps the unchanged prefix lines when the fitted format,
+  padding and header-line mode stay the same.  `list-mode--render-lines`
+  holds the signature of each printed line, a path, depth, painted cells,
+  help text and mouse face, and the render keeps the longest matching
+  prefix.  The kept lines are restamped with the new row objects and
+  only the suffix is deleted and printed again.  Before keeping the
+  prefix, the render checks that each printed line still carries the
+  snapshot's key path, depth, ID and cells, so a foreign print or sort
+  falls back to `tabulated-list-print`.  A right-aligned column also
+  falls back, because its neighbor cells set the previous column's fit,
+  and so do a fake header line, a changed format or no kept prefix.
+  `tabulated-list-print` has no line-level update mode that compares
+  cell content.  Clear `list-mode--rendered-p` before editing the buffer
+  so a failed render lets the rollback print the whole table.
 - A column sorter is a predicate of two rows, not of the entries that
   `tabulated-list-format` documents.  The table sorts its tree before it
   builds the entries, and a sorter copied from another library breaks

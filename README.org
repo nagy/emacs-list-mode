@@ -468,11 +468,13 @@ A mode sets ~list-mode-refresh-function~ to a function that reads new rows and c
 It converts the sequence to a list, and it refuses a string, which answers ~seqp~ and is never a table.
 It prints nothing when the new list compares ~equal~ to the installed one, so point, the window start and every open row survive a refresh that found no change.
 Any other list keeps the expansion state of a row that shares its key path, at any depth and even below a collapsed ancestor, and drops the cached child rows, because the new row may print different children.
+A reprint keeps the unchanged prefix lines in the buffer and replaces only the changed suffix, so an append-only table leaves its earlier lines alone while a later row changes.
+When the fitted column format changes, a column is right-aligned, the printed prefix no longer matches the last render or no line stays, the whole table prints again.
 A row that answers no row generic fails the print, and the setter puts the previous rows back, so a broken refresh leaves the lines on screen.
 
 * Render hooks
 
-The option ~list-mode-before-render-functions~ holds functions that run at the start of every render, before the print erases the buffer, so a mode records state of buffer text outside the rows.
+The option ~list-mode-before-render-functions~ holds functions that run at the start of every render, before the print replaces the table text, so a mode records state of buffer text outside the rows.
 The option ~list-mode-after-render-functions~ holds functions that run at the end of every render, after the rows print, point and window positions restore and stale marks apply.
 A derived mode uses the hooks to add buffer text of its own, such as a trailing prompt, binding ~inhibit-read-only~ while it edits the table buffer.
 
