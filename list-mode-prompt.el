@@ -58,7 +58,9 @@
 ;;   inherit the read-only, intangible or face properties of the
 ;;   prefix.  A `list-mode-prompt' text property marks the prompt
 ;;   start, so a marker that a print outside the render hooks moved
-;;   into the table names no prompt.
+;;   into the table names no prompt.  Faces already on the prefix
+;;   string stay, and the stretches without a face take
+;;   `minibuffer-prompt'.
 ;; - History is a buffer-local list of submitted strings, newest first.
 ;;   The prompt owns only the navigation state; a mode decides what
 ;;   counts as a submitted input.
@@ -261,11 +263,10 @@ START is the beginning of the prompt line."
         (let ((prefix (or (and list-mode-prompt-prefix-function
                                (funcall list-mode-prompt-prefix-function))
                           "")))
-          (insert (propertize prefix
+          (insert (propertize (list-mode--paint-unfaced prefix 'minibuffer-prompt)
                               'read-only t
                               'list-mode-prompt t
-                              'cursor-intangible t
-                              'face 'minibuffer-prompt))
+                              'cursor-intangible t))
           (when (> (point) start)
             (put-text-property (1- (point)) (point) 'rear-nonsticky t))
           (set-marker marker start)

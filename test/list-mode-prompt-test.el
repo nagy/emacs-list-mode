@@ -101,6 +101,18 @@
     (should (equal list-mode-test-prompt-submissions '("echo hi")))
     (should (equal (list-mode-prompt-input) "echo hi"))))
 
+(ert-deftest list-mode-prompt-prefix-keeps-its-own-face ()
+  "A prefix run keeps its face while the rest takes the prompt face."
+  (list-mode-prompt-test--with-buffer
+      (list (list-mode-test-row "a" "alpha"))
+    (setq list-mode-test-prompt-prefix
+          (concat (propertize "cwd" 'face 'dired-directory) " $ "))
+    (list-mode-reprint)
+    (let ((start (list-mode-prompt--prompt-start)))
+      (should (eq (get-text-property start 'face) 'dired-directory))
+      (should (eq (get-text-property (+ start 4) 'face)
+                  'minibuffer-prompt)))))
+
 (ert-deftest list-mode-prompt-prefix-updates-on-reprint ()
   "A reprint reads the prefix function again."
   (list-mode-prompt-test--with-buffer

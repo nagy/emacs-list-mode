@@ -151,9 +151,10 @@ point offset and non-selected window points in
 keeps a local minor mode with the prompt keymap active only while point
 is on the prompt line, including a disabled prompt.  The mode supplies
 the meaning of the prompt and its history contents; the prompt supplies
-previous and next history navigation over strings.  The evil layer
-binds normal-state `RET` on `list-mode-prompt-local-mode` to
-`list-mode-prompt-submit`.
+previous and next history navigation over strings.  The prefix
+string may carry faces of its own; the stretches without a face
+take `minibuffer-prompt`.  The evil layer binds normal-state `RET`
+on `list-mode-prompt-local-mode` to `list-mode-prompt-submit`.
 
 ### Staleness
 

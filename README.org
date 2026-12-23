@@ -497,6 +497,7 @@ A derived mode sets its callbacks before it enables ~list-mode-prompt-mode~:
 
 The prompt is appended after every render and keeps its draft, point offset and the point of every window that shows it.
 The table text is read-only, the prefix is read-only and intangible, and the prompt input is editable.
+A prefix string may carry faces of its own, and the stretches without a face take ~minibuffer-prompt~.
 The prompt keymap turns on only while point is on the prompt line, so text insertion, ~RET~, ~M-p~, ~M-n~, ~DEL~ and the other editing keys work there while the table keeps its keys elsewhere.
 A disabled prompt keeps the prompt keymap on its read-only disabled text, so table commands do not run there.
 A ~list-mode-prompt-enabled-function~ that answers nil renders the read-only ~list-mode-prompt-disabled-text~ instead, and the prompt keeps its last draft for when it becomes editable again.
