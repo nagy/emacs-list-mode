@@ -92,6 +92,27 @@
     (should (eq (key-binding (kbd "d")) 'list-mode-show-detail))
     (should (equal (list-mode-prompt-input) "ab"))))
 
+(ert-deftest list-mode-prompt-focus-moves-to-end ()
+  "The focus command moves point from the table to the prompt end."
+  (list-mode-prompt-test--with-buffer
+      (list (list-mode-test-row "a" "alpha"))
+    (list-mode-prompt-set-input "echo draft")
+    (goto-char (point-min))
+    (run-hooks 'post-command-hook)
+    (should-not list-mode-prompt-local-mode)
+    (call-interactively #'list-mode-prompt-focus)
+    (should (= (point) (point-max)))
+    (should list-mode-prompt-local-mode)
+    (let ((list-mode-test-prompt-enabled nil))
+      (list-mode-reprint)
+      (goto-char (point-min))
+      (run-hooks 'post-command-hook)
+      (call-interactively #'list-mode-prompt-focus)
+      (should (= (point) (point-max)))
+      (should list-mode-prompt-local-mode))
+    (list-mode-prompt-mode -1)
+    (should-error (list-mode-prompt-focus) :type 'user-error)))
+
 (ert-deftest list-mode-prompt-submit-passes-the-input ()
   "`RET' calls the submit callback with the prompt text."
   (list-mode-prompt-test--with-buffer

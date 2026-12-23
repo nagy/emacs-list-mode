@@ -155,6 +155,7 @@ previous and next history navigation over strings.  The prefix
 string may carry faces of its own; the stretches without a face
 take `minibuffer-prompt`.  The evil layer binds normal-state `RET`
 on `list-mode-prompt-local-mode` to `list-mode-prompt-submit`.
+`list-mode-prompt-focus` moves point to the end of the prompt.
 
 ### Staleness
 

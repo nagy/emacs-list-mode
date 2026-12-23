@@ -364,6 +364,16 @@ History browsing starts over."
   (funcall list-mode-prompt-submit-function
            (list-mode-prompt-input)))
 
+(defun list-mode-prompt-focus ()
+  "Move point to the end of the prompt.
+Signal a `user-error' when the prompt is not shown."
+  (declare (modes list-mode))
+  (interactive)
+  (unless (list-mode-prompt--prompt-start)
+    (user-error "The prompt is not shown"))
+  (goto-char (point-max))
+  (list-mode-prompt--update-keymap))
+
 (defun list-mode-prompt-previous ()
   "Replace the prompt input with the previous submitted input."
   (declare (modes list-mode))

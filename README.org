@@ -512,6 +512,7 @@ A nil ~list-mode-prompt-enabled-function~ makes the prompt always editable.
 | ~list-mode-prompt-input~                  | The current prompt input                           |
 | ~list-mode-prompt-set-input~              | Replace the prompt input and focus it              |
 | ~list-mode-prompt-in-prompt-p~            | Non-nil when point is on the prompt                |
+| ~list-mode-prompt-focus~                  | Move point to the end of the prompt                |
 | ~list-mode-prompt-submit~                 | Run the submit function on the current input       |
 | ~list-mode-prompt-previous~, ~list-mode-prompt-next~ | Walk the prompt history                   |
 | ~list-mode-prompt-add-history~            | Add an input to the history                        |
