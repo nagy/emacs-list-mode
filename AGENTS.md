@@ -191,9 +191,10 @@ the keys of the items of a section align within it.  A string key
 prints as written and keeps its text properties, so a key carrying a
 `list-value` property answers `RET` and a click like a value.  The top map sits
 in one root section, and its field lines are child sections of that
-root.  A section heading starts on a blank line, as one section of a
-magit status buffer follows the next, and the buffer holds none above
-its first line.
+root.  A top-level section heading starts on a blank line, as one
+section of a magit status buffer follows the next, a nested section
+heading follows the line above it, and the buffer holds none above its
+first line.
 `list-detail-keys`
 answers the display order, and `list-detail-map-p` is the strict
 container test.  A section is a `magit-section' section:
@@ -483,9 +484,10 @@ and status, and visits the chosen row through its `list-row-visit`.
   and the keys of the items of a section align within that section.
   A section of the top map is flush; a section within a section indents
   by `list-detail-indent`.  The alignment counts the display width, so
-  a key of wide characters lines up with an ASCII one.  A section
-  heading starts on a blank line, and a buffer holds none above its
-  first line or below its last.
+  a key of wide characters lines up with an ASCII one.  A top-level
+  section heading starts on a blank line, a nested heading follows the
+  line above it, and a buffer holds none above its first line or below
+  its last.
 - A fold belongs to `magit-section', never to this package.  The render
   wraps the detail map in one root section, wraps every map entry in a
   child section through `magit-insert-section`, and calls

@@ -138,10 +138,10 @@ Point starts at the beginning of the buffer."
                    (list-mode-detail-test--text)))))
 
 (ert-deftest list-mode-detail-indents-a-nested-section ()
-  "A section within a section indents by `list-detail-indent'."
+  "A section within a section indents without a blank line."
   (list-mode-detail-test--with-detail
       '(("Outer" . (("Inner" . (("x" . "1"))))))
-    (should (equal "Outer (1)\n\n  Inner (1)\n  x 1\n"
+    (should (equal "Outer (1)\n  Inner (1)\n  x 1\n"
                    (list-mode-detail-test--text)))))
 
 (ert-deftest list-mode-detail-prints-an-empty-section ()

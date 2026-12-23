@@ -73,10 +73,12 @@
 ;;   leaf section, and recurses through a container's heading section.
 ;;   The top map uses field labels and flush sections; a section body
 ;;   aligns its items and indents child sections by `list-detail-indent`.
-;; - A section heading starts on a blank line, as the sections of a
-;;   magit status buffer do, so a reader sees where one section ends
-;;   and the next begins.  The buffer holds no blank line above its
-;;   first line and none below its last.
+;; - A top-level section heading starts on a blank line, as the sections
+;;   of a magit status buffer do, so a reader sees where one section
+;;   ends and the next begins.  A nested section heading follows the
+;;   line above it, because its indent already shows the nesting.  The
+;;   buffer holds no blank line above its first line and none below its
+;;   last.
 ;; - The mode installs an empty root section.  A derived mode may enter
 ;;   the mode before its first render fills the buffer, and the
 ;;   `magit-section' post-command hook reads `magit-root-section' after
@@ -310,10 +312,11 @@ becomes a headingless leaf section."
   "Insert the section of KEY in MAP, at PATH and INDENT.
 PATH is the key path from the top map down to the section, and INDENT
 is the column that its heading and its items start at.  A blank line
-precedes the heading, unless the heading is the first line of the
-buffer.  `magit-insert-heading' paints the heading and its count.  The
-section folds through `magit-section'."
-  (unless (bobp)
+precedes a top-level heading, unless the heading is the first line of
+the buffer; a nested heading follows the line above it.
+`magit-insert-heading' paints the heading and its count.  The section
+folds through `magit-section'."
+  (when (and (= (length path) 1) (not (bobp)))
     (insert "\n"))
   (magit-insert-section (magit-section path)
     (let ((count (length (list-detail-keys map)))
