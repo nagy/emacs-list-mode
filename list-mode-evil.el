@@ -60,7 +60,11 @@
 ;;
 ;; On the editable trailing prompt of `list-mode-prompt.el', RET
 ;; submits the prompt in the normal state and the prompt keymap keeps
-;; the other text-editing keys.
+;; the other text-editing keys.  Insert commands jump to the prompt and
+;; enter Insert state: `i', `a', `A' and `O' go to the end of the
+;; prompt input, while `I' and `gI' go to its beginning.  The `cc'
+;; shortcut clears the prompt input and enters Insert state, wherever
+;; point is.
 ;;
 ;; Design notes for a change in this file:
 ;;
@@ -78,11 +82,37 @@
 ;; - Turning the minor mode off needs no key removal: Emacs activates
 ;;   the map of `evil-define-minor-mode-key' only while the mode
 ;;   variable holds a value.
+;; - The prompt insert commands live here and not in
+;;   `list-mode-prompt.el', because they enter the evil Insert state,
+;;   and the prompt module stays free of evil.
+;; - `cc' is not a command of its own: it is the `c' operator with the
+;;   linewise shortcut motion `evil-line-or-visual-line'.  Remapping
+;;   `evil-change' to a custom operator keeps the single `c' waiting
+;;   for a motion, redirects the linewise shortcut to the prompt and
+;;   delegates every other motion to `evil-change'.
 
 ;;; Code:
 
+(declare-function evil-change "evil-commands" (beg end &optional type register yank-handler delete-func))
+(declare-function evil-command-properties "evil-common" (command))
 (declare-function evil-define-minor-mode-key "evil" (state mode key def))
+(declare-function evil-insert "evil-commands" (count &optional vcount skip-empty-lines))
+(declare-function evil-operator-range "evil-macros" (&optional return-type))
+(declare-function evil-set-command-properties "evil-common" (command &rest properties))
+(declare-function evil-set-marker "evil-common" (char &optional pos advance))
+(declare-function evil-visual-rotate "evil-commands" (corner &optional beg end type))
+(declare-function evil-visual-state-p "evil-states" (&optional state))
+(declare-function evil-yank-handler "evil-common" (&optional motion))
+(declare-function list-mode-prompt-focus "list-mode-prompt" ())
+(declare-function list-mode-prompt-input-start "list-mode-prompt" ())
+(declare-function list-mode-prompt-set-input "list-mode-prompt" (text))
 (declare-function list-mode-prompt-submit "list-mode-prompt" ())
+
+(defvar evil-inhibit-operator-value)
+(defvar evil-operator-start-col)
+(defvar evil-this-motion)
+(defvar evil-this-operator)
+(defvar evil-this-register)
 
 ;; Evil defines `evil-define-minor-mode-key' before it provides its
 ;; feature, and `evil-after-load-hook' runs between the two, so a plain
@@ -91,10 +121,62 @@
 (unless (fboundp 'evil-define-minor-mode-key)
   (require 'evil))
 
+(eval-when-compile
+  (unless (fboundp 'evil-define-operator)
+    (require 'evil)))
+
 (require 'list-mode)
+
+(defun list-mode-evil--insert-at-prompt (beginning &optional clear)
+  "Enter Insert state in the prompt.
+Move to the beginning of the prompt input when BEGINNING is non-nil,
+otherwise to its end.  With CLEAR non-nil, clear the prompt input
+first."
+  (let ((start (and (fboundp 'list-mode-prompt-input-start)
+                    (list-mode-prompt-input-start))))
+    (unless start
+      (user-error "The prompt is not editable"))
+    (if clear
+        (progn
+          (list-mode-prompt-set-input "")
+          (when beginning
+            (goto-char (list-mode-prompt-input-start))))
+      (list-mode-prompt-focus)
+      (when beginning
+        (goto-char start)))
+    (evil-insert 1)))
+
+(defun list-mode-evil-insert-at-prompt-end ()
+  "Move to the end of the prompt input and enter Insert state."
+  (interactive)
+  (list-mode-evil--insert-at-prompt nil))
+
+(defun list-mode-evil-insert-at-prompt-start ()
+  "Move to the beginning of the prompt input and enter Insert state."
+  (interactive)
+  (list-mode-evil--insert-at-prompt t))
+
+(evil-define-operator list-mode-evil-change
+    (beg end type register yank-handler delete-func)
+  "Change text from BEG to END with TYPE.
+On the linewise `cc' shortcut, clear the prompt input and enter
+Insert state.  Otherwise delegate to `evil-change'."
+  (interactive "<R><x><y>")
+  (if (eq evil-this-motion 'evil-line-or-visual-line)
+      (progn
+        (list-mode-evil--insert-at-prompt t t)
+        (setq evil-this-register nil))
+    (evil-change beg end type register yank-handler delete-func)))
 
 (defvar list-mode-evil-keys
   '(([remap evil-ret] . list-mode-visit-row)
+    ([remap evil-insert] . list-mode-evil-insert-at-prompt-end)
+    ([remap evil-append] . list-mode-evil-insert-at-prompt-end)
+    ([remap evil-insert-line] . list-mode-evil-insert-at-prompt-start)
+    ([remap evil-append-line] . list-mode-evil-insert-at-prompt-end)
+    ([remap evil-insert-0-line] . list-mode-evil-insert-at-prompt-start)
+    ([remap evil-open-above] . list-mode-evil-insert-at-prompt-end)
+    ([remap evil-change] . list-mode-evil-change)
     ([remap evil-open-below] . list-mode-visit-row-other-window)
     ([remap evil-change-whole-line] . list-mode-sort)
     ("d" . list-mode-show-detail)

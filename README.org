@@ -602,6 +602,8 @@ Set the option to ~nil~ before evil loads to keep the bindings off until a call 
 In the normal state it binds ~TAB~ to the toggle, ~RET~ to the visit, ~o~ to the visit in another window, ~d~ to the details, ~S~ to the sort, and ~zo~, ~zc~, ~za~, ~zR~ and ~zM~ to the expansion commands.
 The evil motions keep their meaning.
 On an editable trailing prompt of ~list-mode-prompt.el~, the normal-state ~RET~ submits the prompt, and the prompt keymap keeps the other text-editing keys.
+In the normal state ~i~, ~a~, ~A~ and ~O~ jump to the end of the prompt input and enter insert state, while ~I~ and ~gI~ jump to its beginning and enter insert state.
+The normal-state ~cc~ shortcut clears the prompt input and enters insert state, wherever point is.
 
 * Development
 

@@ -156,6 +156,13 @@ string may carry faces of its own; the stretches without a face
 take `minibuffer-prompt`.  The evil layer binds normal-state `RET`
 on `list-mode-prompt-local-mode` to `list-mode-prompt-submit`.
 `list-mode-prompt-focus` moves point to the end of the prompt.
+The evil layer remaps the insert commands to the prompt and enters
+Insert state: `i`, `a`, `A` and `O` go to the prompt input end, while
+`I` and `gI` go to its beginning.
+The layer remaps `evil-change` to a custom operator because `cc` is
+the operator plus the linewise shortcut motion, not a command of its
+own; `cc` clears the prompt input and enters Insert state, while every
+other change motion delegates to `evil-change`.
 
 ### Staleness
 

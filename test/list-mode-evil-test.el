@@ -28,6 +28,7 @@
 ;;; Code:
 
 (require 'ert)
+(require 'cl-lib)
 
 (require 'list-mode-evil)
 
@@ -36,6 +37,13 @@
 (defun list-mode-evil-test--binding (key)
   "Return the command that KEY runs in the current list buffer."
   (key-binding (kbd key)))
+
+(defun list-mode-evil-test--change-line ()
+  "Run the normal-state `c' binding and give it a second `c'."
+  (let ((unread-command-events (list ?c)))
+    (cl-letf (((symbol-function 'evil-extract-count)
+               (lambda (&rest _) (list nil nil (kbd "c") nil))))
+      (call-interactively (list-mode-evil-test--binding "c")))))
 
 (ert-deftest list-mode-evil-auto-enable-turns-the-layer-on ()
   "A fixture buffer takes the evil layer from `list-mode-hook'."
@@ -81,6 +89,8 @@
                 (list-mode-evil-test--binding "d")))
     (should (eq 'list-mode-sort
                 (list-mode-evil-test--binding "S")))
+    (should (eq 'list-mode-evil-change
+                (list-mode-evil-test--binding "c")))
     (should (eq 'list-mode-expand-row
                 (list-mode-evil-test--binding "zo")))
     (should (eq 'list-mode-collapse-row
@@ -167,6 +177,121 @@ selected row then names that row alone."
 (ert-deftest list-mode-evil-mode-declares-its-mode ()
   "The evil minor mode applies to `list-mode' tables."
   (should (equal (command-modes 'list-mode-evil-mode) '(list-mode))))
+
+(ert-deftest list-mode-evil-insert-commands-jump-to-prompt ()
+  "Insert commands move to the prompt input and enter Insert state."
+  (let ((list-mode-test-prompt-prefix "$ ")
+        (list-mode-test-prompt-disabled-text "[disabled]")
+        (list-mode-test-prompt-enabled t)
+        (list-mode-test-prompt-submissions nil))
+    (with-temp-buffer
+      (list-mode-test-prompt-mode)
+      (list-mode-set-rows (list (list-mode-test-row "a" "alpha")))
+      (list-mode-prompt-set-input "echo draft")
+      (evil-normal-state)
+      (goto-char (point-min))
+      (run-hooks 'post-command-hook)
+      (should (eq (list-mode-evil-test--binding "i")
+                  'list-mode-evil-insert-at-prompt-end))
+      (should (eq (list-mode-evil-test--binding "a")
+                  'list-mode-evil-insert-at-prompt-end))
+      (should (eq (list-mode-evil-test--binding "A")
+                  'list-mode-evil-insert-at-prompt-end))
+      (should (eq (list-mode-evil-test--binding "O")
+                  'list-mode-evil-insert-at-prompt-end))
+      (should (eq (list-mode-evil-test--binding "I")
+                  'list-mode-evil-insert-at-prompt-start))
+      (should (eq (list-mode-evil-test--binding "gI")
+                  'list-mode-evil-insert-at-prompt-start))
+      (let ((start (list-mode-prompt-input-start))
+            (end (point-max)))
+        (dolist (case `(("i" . ,end)
+                        ("a" . ,end)
+                        ("A" . ,end)
+                        ("O" . ,end)
+                        ("I" . ,start)
+                        ("gI" . ,start)))
+          (evil-normal-state)
+          (goto-char (point-min))
+          (run-hooks 'post-command-hook)
+          (call-interactively (list-mode-evil-test--binding (car case)))
+          (should (evil-insert-state-p))
+          (should (= (point) (cdr case)))
+          (should (list-mode-prompt-in-prompt-p))))
+      (evil-normal-state)
+      (goto-char (point-min))
+      (let ((list-mode-test-prompt-enabled nil))
+        (list-mode-reprint)
+        (goto-char (point-min))
+        (should-error
+         (call-interactively #'list-mode-evil-insert-at-prompt-end)
+         :type 'user-error)
+        (should-error
+         (call-interactively #'list-mode-evil-insert-at-prompt-start)
+         :type 'user-error)))))
+
+(ert-deftest list-mode-evil-change-line-clears-the-prompt ()
+  "The `cc' shortcut clears the prompt and enters Insert state everywhere."
+  (let ((list-mode-test-prompt-prefix "$ ")
+        (list-mode-test-prompt-disabled-text "[disabled]")
+        (list-mode-test-prompt-enabled t)
+        (list-mode-test-prompt-submissions nil))
+    (with-temp-buffer
+      (list-mode-test-prompt-mode)
+      (list-mode-set-rows (list (list-mode-test-row "a" "alpha")))
+      (list-mode-prompt-set-input "echo draft")
+      (evil-normal-state)
+      (goto-char (point-min))
+      (run-hooks 'post-command-hook)
+      (let ((before (buffer-substring-no-properties
+                     (point-min) (list-mode-prompt-input-start))))
+        (list-mode-evil-test--change-line)
+        (should (evil-insert-state-p))
+        (should (equal (list-mode-prompt-input) ""))
+        (should (= (point) (list-mode-prompt-input-start)))
+        (should (list-mode-prompt-in-prompt-p))
+        (should (equal (buffer-substring-no-properties
+                        (point-min) (list-mode-prompt-input-start))
+                       before)))
+      (evil-normal-state)
+      (list-mode-prompt-set-input "echo again")
+      (goto-char (+ (list-mode-prompt-input-start) 2))
+      (run-hooks 'post-command-hook)
+      (list-mode-evil-test--change-line)
+      (should (evil-insert-state-p))
+      (should (equal (list-mode-prompt-input) ""))
+      (should (= (point) (list-mode-prompt-input-start)))
+      (evil-normal-state)
+      (goto-char (point-min))
+      (let ((list-mode-test-prompt-enabled nil))
+        (list-mode-reprint)
+        (goto-char (point-min))
+        (should-error (list-mode-evil-test--change-line)
+                      :type 'user-error)))))
+
+(ert-deftest list-mode-evil-change-delegates-other-motions ()
+  "A change motion other than `cc' delegates to `evil-change'."
+  (let ((list-mode-test-prompt-prefix "$ ")
+        (list-mode-test-prompt-disabled-text "[disabled]")
+        (list-mode-test-prompt-enabled t)
+        (list-mode-test-prompt-submissions nil))
+    (with-temp-buffer
+      (list-mode-test-prompt-mode)
+      (list-mode-set-rows (list (list-mode-test-row "a" "alpha")))
+      (list-mode-prompt-set-input "echo draft")
+      (evil-normal-state)
+      (goto-char (point-min))
+      (run-hooks 'post-command-hook)
+      (let ((calls nil))
+        (cl-letf (((symbol-function 'evil-change)
+                   (lambda (&rest args) (setq calls args)))
+                  ((symbol-function 'evil-extract-count)
+                   (lambda (&rest _) (list nil nil (kbd "c") nil))))
+          (let ((unread-command-events (list ?w)))
+            (call-interactively (list-mode-evil-test--binding "c"))))
+        (should (consp calls))
+        (should-not (evil-insert-state-p))
+        (should (equal (list-mode-prompt-input) "echo draft"))))))
 
 (ert-deftest list-mode-evil-prompt-submits-and-keeps-table-keys ()
   "On the prompt, RET submits, while table rows keep the table keys."
