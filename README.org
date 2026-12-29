@@ -604,6 +604,7 @@ The evil motions keep their meaning.
 On an editable trailing prompt of ~list-mode-prompt.el~, the normal-state ~RET~ submits the prompt, and the prompt keymap keeps the other text-editing keys.
 In the normal state ~i~, ~a~, ~A~ and ~O~ jump to the end of the prompt input and enter insert state, while ~I~ and ~gI~ jump to its beginning and enter insert state.
 The normal-state ~cc~ shortcut clears the prompt input and enters insert state, wherever point is.
+In a ~list-detail-mode~ buffer, the normal-state ~RET~ visits the typed value at point through ~list-detail-visit-value~.
 
 * Development
 

@@ -113,6 +113,9 @@
 ;; - The buffer keeps its row, so `g' prints the answer of
 ;;   `list-row-details' again.  The mode does not reprint a table and
 ;;   does not revert a stale row; a reader refreshes the table.
+;; - The mode map remaps `evil-ret' to `list-detail-visit-value', so
+;;   the evil normal state visits the value at point as plain `RET'
+;;   does.  The remap names no evil function and loads no evil code.
 
 ;;; Code:
 
@@ -381,15 +384,20 @@ render keeps both face properties, so font-lock that unfontifies
   "<mouse-1>" #'list-detail-mouse-visit
   "<mouse-2>" #'list-detail-mouse-visit)
 
+(define-key list-detail-mode-map [remap evil-ret]
+            #'list-detail-visit-value)
+
 (define-derived-mode list-detail-mode magit-section-mode "Detail"
   "Major mode for the details of one row of a `list-mode' table.
 
 Do not invoke this mode directly.  `list-detail-show' installs the
 row and prints the buffer, and `g' prints the details again.  A field
 whose value is a typed value answers `RET' and a click through
-`list-value-visit', and `TAB' folds a heading section at point through
-`magit-section-mode'.  The buffer starts with no folds, so it shows
-the same sections whichever row it held before.  The section at point
+`list-value-visit', and the evil normal state visits the value through
+`evil-ret' remapped to `list-detail-visit-value'.  `TAB' folds a
+heading section at point through `magit-section-mode'.  The buffer
+starts with no folds, so it shows the same sections whichever row it
+held before.  The section at point
 keeps no background, because the whole-section highlight of
 `magit-section' would cover the faces of the values.
 

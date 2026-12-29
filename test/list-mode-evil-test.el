@@ -31,6 +31,8 @@
 (require 'cl-lib)
 
 (require 'list-mode-evil)
+(require 'list-mode-detail)
+(require 'list-mode-map)
 
 (require 'list-mode-test-helper)
 
@@ -101,6 +103,28 @@
                 (list-mode-evil-test--binding "zR")))
     (should (eq 'list-mode-collapse-all
                 (list-mode-evil-test--binding "zM")))))
+
+(ert-deftest list-mode-evil-detail-ret-visits-the-value ()
+  "The normal state visits the typed value at point in a detail buffer."
+  (let* ((opened nil)
+         (link (list-link-create
+                :text "alpha"
+                :action (lambda () (setq opened t)))))
+    (with-temp-buffer
+      (list-detail-mode)
+      (setq-local list-detail-row
+                  (list-map-row-create
+                   :key "k"
+                   :object (list (cons "Link" link))))
+      (list-detail-render)
+      (search-forward "alpha")
+      (goto-char (match-beginning 0))
+      (evil-local-mode 1)
+      (evil-normal-state)
+      (should (eq 'list-detail-visit-value
+                  (list-mode-evil-test--binding "RET")))
+      (call-interactively (list-mode-evil-test--binding "RET"))
+      (should opened))))
 
 (ert-deftest list-mode-evil-leaves-the-motions-alone ()
   "The layer binds no evil motion."

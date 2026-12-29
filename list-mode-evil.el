@@ -66,6 +66,10 @@
 ;; shortcut clears the prompt input and enters Insert state, wherever
 ;; point is.
 ;;
+;; A detail buffer remaps `evil-ret' to `list-detail-visit-value' in
+;; `list-detail-mode-map', so its normal-state RET visits the value at
+;; point without this minor mode.
+;;
 ;; Design notes for a change in this file:
 ;;
 ;; - `evil-define-key' is a macro, so the table goes through the

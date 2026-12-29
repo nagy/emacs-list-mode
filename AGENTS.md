@@ -245,16 +245,20 @@ reprint keeps it and the mode owns no fold table.
 `n` and `p`
 move to the next and the previous line, as the keys that
 `tabulated-list-mode` gives a table, and evil keeps `j`, `k` and `n`
-for its own motions in the normal state.
+for its own motions in the normal state.  `list-detail-mode-map`
+remaps `evil-ret` to `list-detail-visit-value`, so the evil normal
+state visits the value at point as `RET` does.
 
 ### Optional layer
 
 `list-mode.el` puts the autoloaded `list-mode-evil-auto-setup` on
 `evil-after-load-hook` and calls it when evil already runs.  The setup
 loads `list-mode-evil.el`, which adds its gated hook to `list-mode-hook`
-and enables every open list table.  The package metadata names no evil
-dependency, and `nagy.emacs.buildRequires` puts evil on the load path of
-the build and of the check.
+and enables every open list table.  `list-detail-mode-map` carries its
+own `evil-ret` remap, so a detail buffer takes it without
+`list-mode-evil-mode`.  The package metadata names no evil dependency,
+and `nagy.emacs.buildRequires` puts evil on the load path of the build
+and of the check.
 
 ### Map rows
 
