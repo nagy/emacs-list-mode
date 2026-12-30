@@ -4,7 +4,7 @@
 
 ;; Author: Daniel Nagy <danielnagy@posteo.de>
 ;; Version: 0.2.0
-;; Package-Requires: ((emacs "31.1") (magit-section "4.7.0"))
+;; Package-Requires: ((emacs "31.1") (magit-section "4.7.0") (ts "2022"))
 ;; Keywords: convenience
 ;; URL: https://github.com/nagy/emacs-list-mode
 ;; SPDX-License-Identifier: AGPL-3.0-or-later
@@ -483,7 +483,7 @@ and `list-mode-show-detail' prints it in a `list-detail-mode'
 buffer.  A value that is a container map prints as a section, a
 value that is a sequence joins its rendered elements, and any other
 value prints through `list-value-text', so a URL, a file or a
-`ts' timestamp paints itself.  The base answers nil, so a row
+`ts' or `list-time' timestamp paints itself.  The base answers nil, so a row
 without details defines no method.")
 
 (cl-defgeneric list-row-stale-p (row)
@@ -713,9 +713,10 @@ measured with the remapped default face so text scaling narrows it."
   "Return the table cell that PARTS describe.
 PARTS alternates a text and the face of that run: text, face, text,
 face.  A nil face leaves the run plain, for the `:face' of its column
-or the face of `list-row-cell-faces' to paint.  The answer is one
-string whose runs keep the face that each of them names, and the
-fitting and the text sorter read that text alone."
+or the face of `list-row-cell-faces' to paint.  A run whose text
+already carries a face keeps it, so a stamped value survives.  The
+answer is one string whose runs keep the face that each of them
+names, and the fitting and the text sorter read that text alone."
   (declare (pure t) (side-effect-free t))
   (unless (zerop (% (length parts) 2))
     (error "A cell run needs a face: %S" (last parts)))
@@ -723,22 +724,18 @@ fitting and the text sorter read that text alone."
     (while parts
       (let ((text (format "%s" (pop parts)))
             (face (pop parts)))
-        (push (if face (propertize text 'face face) text) runs)))
+        (when face
+          (setq text (copy-sequence text))
+          (list-value--paint-unfaced text face))
+        (push text runs)))
     (apply #'concat (nreverse runs))))
 
 (defun list-mode--paint-unfaced (text face)
   "Return TEXT with FACE on every stretch that carries no face.
-A run that `list-cell' built names its own face, and the column or
-the row face is the fallback for the runs that name none."
-  (let ((painted (copy-sequence text))
-        (position 0)
-        (end (length text)))
-    (while (< position end)
-      (let ((next (next-single-property-change position 'face painted end)))
-        (unless (get-text-property position 'face painted)
-          (add-text-properties position next (list 'face face) painted))
-        (setq position next)))
-    painted))
+A run that `list-cell' built or a typed value already painted names
+its own face, and the column or the row face is the fallback for the
+runs that name none."
+  (list-value--paint-unfaced (copy-sequence text) face))
 
 (defun list-mode--paint-cell (cells index face)
   "Return CELLS with the cell at INDEX painted in FACE.

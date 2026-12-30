@@ -252,7 +252,7 @@ compact JSON."
 (defun list-json-format-time (value)
   "Return VALUE as a local date and time."
   (if-let* ((time (list-json--time value)))
-      (format-time-string "%Y-%m-%d %H:%M" time)
+      (list-value-text (list-time-create :time time))
     (list-json-cell-text value)))
 
 (defun list-json-sort-number (path)

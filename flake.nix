@@ -43,13 +43,17 @@
             name = "list-mode";
 
             # The detail buffer folds its sections through magit-section,
-            # which the Package-Requires header names.
-            packageRequires = [ pkgs.emacsPackages.magit-section ];
+            # which the Package-Requires header names, and timestamp values
+            # need ts, which the header names too.
+            packageRequires = [
+              pkgs.emacsPackages.magit-section
+              pkgs.emacsPackages.ts
+            ];
 
-            # list-mode-evil.el requires evil and list-mode-ts.el requires
-            # ts to byte-compile, and their suites need both to run, but the
-            # installed package must not depend on either: only the optional
-            # layers do.
+            # list-mode-evil.el requires evil to byte-compile, and its suite
+            # needs it to run, but the installed package must not depend on
+            # it: only the optional layer does.  ts repeats here because the
+            # dev shell wrapper descends only into buildRequires packages.
             buildRequires = [
               pkgs.emacsPackages.evil
               pkgs.emacsPackages.ts

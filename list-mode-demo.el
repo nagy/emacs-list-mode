@@ -306,7 +306,6 @@ builtin `map.el' covers no frame, window or buffer."
 
 ;;; The showcase
 
-(declare-function ts-parse "ts" (string))
 
 (defface list-demo-project
   '((t :inherit bold))
@@ -492,10 +491,8 @@ child rows starts no second timer."
 ;;; Showcase data
 
 (defun list-demo-showcase--updated (string)
-  "Return STRING as a timestamp when `ts' is available, else itself."
-  (if (require 'ts nil t)
-      (ts-parse string)
-    string))
+  "Return STRING as a timestamp."
+  (ts-parse string))
 
 (defun list-demo-showcase--alpha ()
   "Return the sample entry of the alpha project."

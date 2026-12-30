@@ -42,12 +42,13 @@
 ;; A method for one type lives after the definition of that type, in
 ;; the file that owns it, because `cl-defmethod' refuses a struct type
 ;; whose `cl-defstruct` did not run yet: "Unknown specializer ts".  The
-;; URL method and the timestamp method therefore sit in their own
-;; files, and the default methods of the protocol load that file on the
-;; first value of the type.  The value cannot exist before the library
-;; that defines its type loaded, so the layer is always there to load,
-;; and a plain `(require ...)` needs no `with-eval-after-load`, which
-;; package-lint refuses in a package.
+;; URL method therefore sits in `list-mode-url.el', which the default
+;; methods of the protocol load on the first URL value.  The value
+;; cannot exist before the library that defines its type loaded, so the
+;; layer is always there to load, and a plain `(require ...)` needs no
+;; `with-eval-after-load`, which package-lint refuses in a package.
+;; Timestamps need no layer: `ts' is a required dependency, and
+;; `list-time' is a core value type.
 ;;
 ;; Design notes for a change in this file:
 ;;
@@ -79,14 +80,18 @@
 ;;   `list-value' property keeps the real value either way.
 ;; - A type layer loads on the first value of its type, not at the load
 ;;   of this file, so a table that prints no URL pays no `url-parse'
-;;   load and a user without `ts' pays nothing.  The default method
-;;   re-dispatches once, after the layer loaded, and the specific method
-;;   answers the second call.
+;;   load.  The default method re-dispatches once, after the layer
+;;   loaded, and the specific method answers the second call.
+;; - Every timestamp formats through `list-format-time', so one advice
+;;   reaches a `list-time' value, a `ts' value and a JSON time cell.
+;;   A stamp that already carries a face keeps its properties, and a
+;;   plain stamp takes `list-value-time' or the face of its value.
 
 ;;; Code:
 
 (require 'cl-lib)
 (require 'thingatpt)
+(require 'ts)
 
 (declare-function tired-shorten-path "tired-core")
 
@@ -128,8 +133,7 @@ disk yet, and the reader reads it as a path that is not there."
 ;;; Type layers
 
 (defconst list-value--layers
-  '((url . list-mode-url)
-    (ts . list-mode-ts))
+  '((url . list-mode-url))
   "Alist of a value type to the feature that renders it.
 The default methods load the layer on the first value of the type,
 because a value cannot exist before the library that defines the type
@@ -365,6 +369,74 @@ names one, and `face' `link' on any run that has none."
 (cl-defmethod list-value-visit ((value list-link))
   "Call the action of the link VALUE."
   (funcall (list-link-action value)))
+
+;;; Time
+
+(defcustom list-time-default-format "%Y-%m-%d %H:%M"
+  "Default format string for `list-time' values.
+A `list-time' whose FORMAT slot is nil formats with this string."
+  :type 'string
+  :group 'list)
+
+(cl-defstruct (list-time (:constructor list-time-create))
+  "Value that stands for a timestamp.
+TIME is an Emacs time value accepted by `format-time-string' or a
+`ts' timestamp.  FORMAT is the format string passed to
+`list-format-time', or nil for `list-time-default-format'.  ZONE
+passes to `format-time-string'.  FACE is the face that paints the
+stamp, or nil for `list-value-time'.  HELP is the text shown on
+hover, or nil."
+  time format zone face help)
+
+(defun list-format-time (format time &optional zone)
+  "Return FORMAT applied to TIME, passing ZONE to `format-time-string'.
+TIME is an Emacs time value accepted by `format-time-string'.  All
+timestamps of the value layer format through this function, so one
+advice reaches every table and detail buffer."
+  (format-time-string format time zone))
+
+(defun list-time--time (time)
+  "Return TIME as an Emacs time value for `list-format-time'."
+  (if (ts-p time) (ts-unix time) time))
+
+(cl-defmethod list-value-text ((value list-time))
+  "Return VALUE as its formatted timestamp.
+The stamp formats through `list-format-time'.  A stamp that already
+carries a face keeps its properties, and a plain stamp takes the
+face of VALUE or `list-value-time'."
+  (let* ((time (list-time--time (list-time-time value)))
+         (format (or (list-time-format value) list-time-default-format))
+         (text (copy-sequence
+                (list-format-time format time (list-time-zone value)))))
+    (list-value--paint-unfaced
+     text (or (list-time-face value) 'list-value-time))
+    (put-text-property 0 (length text) 'list-value value text)
+    (when-let* ((help (list-time-help value)))
+      (unless (get-text-property 0 'help-echo text)
+        (put-text-property 0 (length text) 'help-echo help text)))
+    text))
+
+(cl-defmethod list-value-text ((value ts))
+  "Return VALUE as a formatted timestamp.
+The text carries the value itself, so a command reads the timestamp
+and not the printed date, and the help text names the absolute time
+and how long ago it was."
+  (let* ((time (ts-unix value))
+         (text (copy-sequence (list-format-time ts-default-format time)))
+         (absolute (list-format-time "%A %d %B %Y, %H:%M:%S %Z" time))
+         (delta (- (float-time) time))
+         (ago (ts-human-format-duration (abs delta))))
+    (list-value--paint-unfaced text 'list-value-time)
+    (put-text-property 0 (length text) 'list-value value text)
+    (put-text-property 0 (length text) 'mouse-face 'highlight text)
+    (unless (get-text-property 0 'help-echo text)
+      (put-text-property
+       0 (length text) 'help-echo
+       (if (>= delta 0)
+           (format "%s ago: %s" ago absolute)
+         (format "%s from now: %s" ago absolute))
+       text))
+    text))
 
 ;;; thing-at-point
 

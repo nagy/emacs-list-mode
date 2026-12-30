@@ -193,9 +193,12 @@ while the answer still sits in the pipe."
 
 (ert-deftest list-json-format-time-renders-an-iso-8601-value ()
   "The time formatter prints a date and passes text through."
-  (should (string-match-p
-           "\\`[0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\} [0-9]\\{2\\}:[0-9]\\{2\\}\\'"
-           (list-json-format-time "2023-01-02T03:04:05Z")))
+  (let ((text (list-json-format-time "2023-01-02T03:04:05Z")))
+    (should (string-match-p
+             "\\`[0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\} [0-9]\\{2\\}:[0-9]\\{2\\}\\'"
+             text))
+    (should (eq 'list-value-time (get-text-property 0 'face text)))
+    (should (list-time-p (get-text-property 0 'list-value text))))
   (should (equal "nope" (list-json-format-time "nope"))))
 
 ;;; Running

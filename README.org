@@ -15,8 +15,8 @@ A mode may also add an editable trailing prompt below the table.
 
 * Installation
 
-The package needs Emacs 31.1 and [[https://github.com/magit/magit][magit-section]], which ~package.el~ installs with it because the detail buffer folds its sections through that library.
-Three optional libraries unlock an extra file each: evil for the evil layer, [[https://github.com/nagy/emacs-map-extras][map-extras]] for the frame, window and buffer demo, and [[https://github.com/alphapapa/ts.el][ts.el]] for timestamp values.
+The package needs Emacs 31.1, [[https://github.com/magit/magit][magit-section]], which ~package.el~ installs with it because the detail buffer folds its sections through that library, and [[https://github.com/alphapapa/ts.el][ts.el]] for timestamp values.
+Two optional libraries unlock an extra file each: evil for the evil layer and [[https://github.com/nagy/emacs-map-extras][map-extras]] for the frame, window and buffer demo.
 When [[https://github.com/nagy/emacs-buffer-url][buffer-url]] is loaded, a URL value prints its short label; when [[https://github.com/nagy/emacs-tired][tired]] is loaded, a path value prints its shorthand.
 Neither library is a dependency, and the real value stays under the printed text either way.
 The JSON layer needs no extra library, because parsing and process handling are builtin.
@@ -213,7 +213,8 @@ A mode hands over the value itself, and the type layer renders it:
 | ~url~ record           | The URL, shortened by buffer-url               | ~browse-url~, ~url~ thing     |
 | ~list-path~            | The name, shortened by tired, and the position | ~find-file~, ~filename~ thing |
 | ~list-link~            | Its text, painted in ~link~ when unfaced       | Its action                    |
-| ~ts~ record (optional) | The formatted timestamp                        | None                          |
+| ~list-time~            | The formatted timestamp                        | None                          |
+| ~ts~ record            | The formatted timestamp                        | None                          |
 | string, number, symbol | Its text                                       | None                          |
 | ~t~, ~nil~             | ~true~, or empty text                          | None                          |
 | sequence               | Its elements, joined by a comma                | None                          |
@@ -234,8 +235,10 @@ The map row renders its cells through the value layer.
 A JSON row keeps its own cell formatter, because a JSON array or object needs its JSON text, and its detail buffer still renders the parsed values through the value layer.
 A URL that JSON holds as a string stays a string: a string carries no type, so the layer paints no link for it.
 
-~list-mode-value.el~ holds the protocol, the path and the link types, ~list-mode-url.el~ prints a URL, and ~list-mode-ts.el~ is the optional timestamp layer.
-A layer loads on the first value of its type, so a table that prints no URL pays no ~url-parse~ load and a user without ~ts~ pays nothing.
+~list-mode-value.el~ holds the protocol, the path, the link and the time types, and ~list-mode-url.el~ prints a URL.
+Every timestamp formats through ~list-format-time~, so one advice reaches a ~list-time~ value, a ~ts~ record and a JSON time cell.  A stamped value keeps the properties that ~list-format-time~ returns.
+The URL layer loads on the first URL value, so a table that prints no URL pays no ~url-parse~ load.
+~list-mode-ts.el~ is a compatibility shim that loads the core value layer.
 A consumer type needs one ~cl-defmethod~ next to its own ~cl-defstruct~, because Emacs refuses a method for a struct type that its ~cl-defstruct~ did not define yet:
 
 #+begin_src emacs-lisp
@@ -407,7 +410,7 @@ Its four sample projects sort by name, by version and by size, and the columns p
 ~TAB~ expands alpha at once and delta after a moment, gamma is stale, so the table dims it and refuses to expand it, and ~RET~ opens the detail buffer of a row.
 That buffer carries a typed URL, typed paths and timestamp values, with sections that count their entries, folds and the value actions of the detail layer.
 Name, Status and Tags carry the same faces in both buffers, because the row builds them with the same helpers, while the face of the Name column reaches the table alone.
-A timestamp paints as a time when ~ts~ is loaded, and stays the plain string otherwise.
+A timestamp paints as a time through ~ts~ and ~list-time~.
 ~M-x list-demo-showcase-display~ uses the collection layer over the same four projects, prompts for one with completion and opens the same detail buffer; each candidate is annotated with its version and status.
 
 * Expansion
@@ -640,5 +643,4 @@ emacs --batch -L . -L test -L "$EVIL_LOAD_PATH" -L "$TS_LOAD_PATH" \
 #+end_src
 
 The builtin-object tests of the map row and the map demo load ~map-extras~ when it is on the load path, and skip otherwise; the collection and showcase tests need no optional library.
-The timestamp test of the value suite skips without ~ts~ on the load path.
 The JSON suite runs a ~sh~ one-liner, so it needs a POSIX shell and nothing else.

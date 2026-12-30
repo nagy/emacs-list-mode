@@ -29,13 +29,13 @@ License: AGPL-3.0-or-later.
   `M-x list-demo-showcase` tour of the library, which needs no optional
   layer.
 - `list-mode-value.el` — the typed value protocol, `list-value-text`
-  and its family, the `list-path` and `list-link` records, the type
-  layers and the `thing-at-point` providers.
+  and its family, the `list-path`, `list-link` and `list-time` records,
+  the URL layer hook and the `thing-at-point` providers.
 - `list-mode-url.el` — the layer that prints a `url` record as a link.
 - `list-mode-detail.el` — the detail buffer, `list-detail-mode`, the
   map walk with its sections and counts, the folds and the command that
   opens one row's details.
-- `list-mode-ts.el` — optional timestamp layer for the `ts` record.
+- `list-mode-ts.el` — compatibility shim for the timestamp feature.
 - `list-mode-prompt.el` — the optional editable trailing prompt, its
   read-only prefix, render-time state keeping, keymap and string
   history.
@@ -196,15 +196,23 @@ names it for `thing-at-point`, and `list-value--install-things` adds
 the `url` and `filename` providers, with their bounds and motion
 providers, to a table buffer and to a detail buffer alike.
 `list-path` is a small record of a file name, a line and a column,
-and `list-link` pairs printed text with an action that
-`list-value-visit` calls.
+`list-link` pairs printed text with an action that
+`list-value-visit` calls, and `list-time` carries a time, format,
+zone, face and help text.  `list-format-time` wraps `format-time-string`
+as the one date formatter of the value layer: `list-time`, `ts` and
+`list-json-format-time` all route through it, so one advice reaches
+every table and detail buffer.  A stamped value that already carries a
+face keeps its properties, and a plain stamp takes `list-value-time` or
+the face of the value.  `list-cell` and `list-mode--paint-unfaced` also
+keep an existing `face` or `font-lock-face`.
 The map row renders its cells through `list-value-text`, so a URL or
 a path prints as a link without a formatter of its own.  A JSON row
 keeps its own cell formatter and renders its detail values through the
-value layer.  `list-mode-url.el` adds the `url` method and `list-mode-ts.el`
-adds the `ts` method; `list-value--layers` maps a value type to the
-feature that renders it, and the default method loads that feature on
-the first value of the type, so no layer loads at the load of the base.
+value layer.  `list-mode-url.el` adds the `url` method;
+`list-value--layers` maps a value type to the feature that renders it,
+and the default method loads that feature on the first value of the
+type, so no URL layer loads at the load of the base.  `ts` is a
+required dependency, and the `ts` method lives in `list-mode-value.el`.
 
 ### Details
 
@@ -734,12 +742,10 @@ window and puts the previous buffer back.  Batch redisplay runs no
 `run-hook-with-args' itself, and the real tty behavior needs a manual
 check.
 
-The evil suite needs evil on the load path, and the timestamp test of
-the value suite needs `ts`; `nagy.emacs.buildRequires` supplies both,
-through the wrapper that the ERT phase runs.  `magit-section` comes from
-the package header, so the build installs it for every suite.  The value suite skips its
-timestamp test when `ts` is missing.  Run the evil suite by hand inside
-`nix develop`.
+The evil suite needs evil on the load path, which `nagy.emacs.buildRequires`
+supplies through the wrapper that the ERT phase runs.  `magit-section`
+and `ts` come from the package header, so the build installs them for
+every suite.  Run the evil suite by hand inside `nix develop`.
 
 The prompt suite covers rendering, editing, keymaps, reprint state,
 non-selected window points, recentering, disabled prompts and history,
@@ -771,7 +777,7 @@ no `map-extras` input, so verify both by hand with
 | `thingatpt.el` | builtin | The value layer adds the `url` and `filename` providers. |
 | map-extras | optional | Widens `map.el` to windows, buffers, frames and the other builtin objects, for `list-mode-map.el` and `list-mode-demo.el`. |
 | evil | optional | Only `list-mode-evil.el` needs it, and the package headers keep it out. |
-| `ts` | optional | Only `list-mode-ts.el` needs it, and the package headers keep it out. |
+| `ts` | required | `list-time` and `ts` timestamp values, and the `list-mode-demo.el` showcase, need it; the package header names it. |
 | buffer-url | optional | `buffer-url-pretty-print` shortens the text of a URL value. |
 | tired | optional | `tired-shorten-path` shortens the text of a path value. |
 | marginalia | optional | `list-value-time` inherits the `marginalia-date` face, so a timestamp takes the face of a Marginalia date; a session without it paints the time in the default face. |

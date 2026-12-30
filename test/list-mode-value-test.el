@@ -134,16 +134,10 @@ type first would reuse the method and never load the layer again."
         (should (featurep 'list-mode-url)))
     (require 'list-mode-url)))
 
-(ert-deftest list-mode-value-loads-the-ts-layer-on-demand ()
-  "The timestamp layer loads on the first timestamp."
-  (skip-unless (require 'ts nil t))
-  (unwind-protect
-      (progn
-        (list-mode-value-test--unload-layer 'list-mode-ts)
-        (should-not (featurep 'list-mode-ts))
-        (should (stringp (list-value-text (ts-now))))
-        (should (featurep 'list-mode-ts)))
-    (require 'list-mode-ts)))
+(ert-deftest list-mode-value-ts-feature-remains-available ()
+  "The compatibility timestamp feature loads the core value layer."
+  (require 'list-mode-ts)
+  (should (featurep 'list-mode-ts)))
 
 ;;; URLs
 
@@ -360,8 +354,7 @@ type first would reuse the method and never load the layer again."
 ;;; Timestamps
 
 (ert-deftest list-mode-value-ts-text ()
-  "The optional layer prints a timestamp as its formatted date."
-  (skip-unless (require 'ts nil t))
+  "A `ts' timestamp prints as its formatted date."
   (let* ((stamp (ts-parse "2026-01-02 03:04:05"))
          (expected (format-time-string "%Y-%m-%d %H:%M:%S %z"
                                        (ts-unix stamp)))
@@ -370,6 +363,44 @@ type first would reuse the method and never load the layer again."
     (should (string-prefix-p "2026-01-02 03:04:05 " text))
     (should (eq stamp (get-text-property 0 'list-value text)))
     (should (eq 'list-value-time (get-text-property 0 'face text)))))
+
+(ert-deftest list-mode-value-time-text ()
+  "A `list-time' value formats through `list-format-time'."
+  (let ((text (list-value-text (list-time-create :time 0))))
+    (should (equal (format-time-string list-time-default-format 0)
+                   (substring-no-properties text)))
+    (should (eq 'list-value-time (get-text-property 0 'face text))))
+  (let* ((value (list-time-create :time 0 :format "%Y-%m-%d" :zone t
+                                  :face 'bold :help "epoch"))
+         (text (list-value-text value)))
+    (should (equal "1970-01-01" (substring-no-properties text)))
+    (should (eq 'bold (get-text-property 0 'face text)))
+    (should (equal "epoch" (get-text-property 0 'help-echo text)))
+    (should (eq value (get-text-property 0 'list-value text))))
+  (let* ((stamp (ts-parse "2026-01-02 03:04:05"))
+         (text (list-value-text
+                (list-time-create :time stamp :format "%Y-%m-%d"))))
+    (should (equal "2026-01-02" (substring-no-properties text)))))
+
+(ert-deftest list-mode-value-time-keeps-a-propertized-stamp ()
+  "A `list-time' keeps the properties that `list-format-time' returns."
+  (let* ((stamp (concat (propertize "260908"
+                                    'face '(:foreground "#00a3a0"))
+                        (propertize "1200"
+                                    'face '(italic org-agenda-date))))
+         (value (list-time-create :time 0)))
+    (put-text-property 0 (length stamp) 'help-echo
+                       "2026-09-08 12:00" stamp)
+    (cl-letf (((symbol-function 'list-format-time)
+               (lambda (&rest _) stamp)))
+      (let ((text (list-value-text value)))
+        (should (equal (substring-no-properties stamp)
+                       (substring-no-properties text)))
+        (should (eq (get-text-property 0 'face text)
+                    (get-text-property 0 'face stamp)))
+        (should (equal "2026-09-08 12:00"
+                       (get-text-property 0 'help-echo text)))
+        (should (eq value (get-text-property 0 'list-value text)))))))
 
 ;;; Cells
 

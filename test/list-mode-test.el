@@ -243,6 +243,17 @@
     (should (eq 'shadow (get-text-property 6 'face cell))))
   (should-error (list-cell "a") :type 'error))
 
+(ert-deftest list-cell-keeps-the-face-of-its-text ()
+  "A cell run keeps the face and properties that its text carries."
+  (let* ((stamp (propertize "stamp" 'face 'bold 'help-echo "full"))
+         (cell (list-cell stamp 'shadow)))
+    (should (eq 'bold (get-text-property 0 'face cell)))
+    (should (equal "full" (get-text-property 0 'help-echo cell))))
+  (let ((cell (list-cell (propertize "stamp" 'font-lock-face 'bold)
+                         'shadow)))
+    (should-not (get-text-property 0 'face cell))
+    (should (eq 'bold (get-text-property 0 'font-lock-face cell)))))
+
 (ert-deftest list-mode-a-run-face-beats-the-column-face ()
   "A run keeps its face, and the column face paints the runs without one."
   (let ((row (list-mode-test-row
