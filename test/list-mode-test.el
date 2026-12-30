@@ -31,6 +31,8 @@
 
 (require 'cl-lib)
 
+(require 'face-remap)
+
 (require 'list-mode-test-helper)
 
 ;;; Rows
@@ -1788,6 +1790,68 @@ that a table needs, so the setter converts it without help."
     (list-mode)
     (set-window-buffer (selected-window) (current-buffer))
     (should-not (list-mode--window-size-changed (selected-frame)))))
+
+(ert-deftest list-mode-available-width-uses-the-remapped-face ()
+  "The column budget measures the window with the remapped default face."
+  (list-mode-test--with-shown-table (list (list-mode-test-row "a" "alpha"))
+    (let (seen)
+      (cl-letf (((symbol-function 'window-body-width)
+                 (lambda (_window &optional pixelwise)
+                   (setq seen pixelwise)
+                   80)))
+        (should (equal 80 (list-mode--available-width)))
+        (should (eq 'remap seen))))))
+
+(ert-deftest list-mode-text-scale-hook-is-buffer-local ()
+  "A list table watches text scaling in its own buffer only."
+  (list-mode-test--with-table (list (list-mode-test-row "a" "alpha"))
+    (should (memq #'list-mode--text-scale-changed
+                  (buffer-local-value 'text-scale-mode-hook
+                                      (current-buffer))))
+    (with-temp-buffer
+      (should-not (memq #'list-mode--text-scale-changed
+                        text-scale-mode-hook)))))
+
+(ert-deftest list-mode-text-scale-refits-only-on-a-width-change ()
+  "The scale hook reprints a table whose column budget changed."
+  (let ((row (list-mode-test-row "a" "alpha")))
+    (list-mode-test--with-shown-table (list row)
+      (setf (list-mode-test-row-name row) "beta")
+      (setq-local list-mode--fit-width (list-mode--available-width))
+      (list-mode--text-scale-changed)
+      (should (string-match-p "alpha" (buffer-string)))
+      (setq-local list-mode--fit-width 1)
+      (list-mode--text-scale-changed)
+      (should (string-match-p "beta" (buffer-string))))))
+
+(ert-deftest list-mode-text-scale-refits-through-the-mode-hook ()
+  "Scaling and resetting the font refit the table."
+  (let ((row (list-mode-test-row "a" "alpha")))
+    (list-mode-test--with-shown-table (list row)
+      (setq-local list-mode--fit-width (list-mode--available-width))
+      (cl-letf (((symbol-function 'window-body-width)
+                 (lambda (_window &optional _pixelwise)
+                   (- 80 (* 10 text-scale-mode-amount)))))
+        (text-scale-increase 1)
+        (should (equal 70 list-mode--fit-width))
+        (text-scale-increase 0)
+        (should (equal 80 list-mode--fit-width))))))
+
+(ert-deftest list-mode-text-scale-skips-a-hidden-table ()
+  "A table that no window shows does not refit."
+  (let ((row (list-mode-test-row "a" "alpha")))
+    (list-mode-test--with-table (list row)
+      (setf (list-mode-test-row-name row) "beta")
+      (setq-local list-mode--fit-width 1)
+      (list-mode--text-scale-changed)
+      (should (string-match-p "alpha" (buffer-string))))))
+
+(ert-deftest list-mode-text-scale-hook-tolerates-an-uninitialized-table ()
+  "The scale hook keeps quiet before the columns exist."
+  (with-temp-buffer
+    (list-mode)
+    (set-window-buffer (selected-window) (current-buffer))
+    (should-not (list-mode--text-scale-changed))))
 
 ;;; Sizing
 

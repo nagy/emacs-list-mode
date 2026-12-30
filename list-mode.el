@@ -88,10 +88,13 @@
 ;; keeps room for its widest cell, because `tabulated-list-print-col'
 ;; never truncates the last column and a fit that ignored its text
 ;; printed past the edge of the window.  A resize of the window
-;; refits and reprints through `window-size-change-functions', and the
-;; fitting never compounds: the mode's `list-mode-columns' stays the
-;; declared format, and a manual widening through `{' or `}' becomes
-;; a width delta per column, so a flexible column stays flexible.
+;; refits and reprints through `window-size-change-functions', and a
+;; text scale change refits through the buffer-local
+;; `text-scale-mode-hook'.  The budget uses the remapped default face,
+;; so a larger font narrows the columns.  The fitting never compounds:
+;; the mode's `list-mode-columns' stays the declared format, and a
+;; manual widening through `{' or `}' becomes a width delta per
+;; column, so a flexible column stays flexible.
 ;;
 ;; Expansion reaches every row.  `TAB' toggles the row at point, `RET'
 ;; visits it, `o' visits it in another window, `S' sorts by the
@@ -587,7 +590,8 @@ that `list-mode-rows' holds.")
   "Column format that the fitting starts from.")
 
 (defvar-local list-mode--fit-width nil
-  "Column budget of the last fitting, or nil before the first one.")
+  "Column budget of the last fitting, or nil before the first one.
+The budget is measured with the remapped default face.")
 
 (defvar-local list-mode--visible nil
   "One (ROW DEPTH PARENT PATH CELLS) list per printed line.")
@@ -695,10 +699,13 @@ holds one column format for every window, so one window decides."
 
 (defun list-mode--available-width (&optional window)
   "Return the column budget of WINDOW in the current buffer.
-The budget is the body width of the window less the table padding."
+The budget is the body width of the window less the table padding,
+measured with the remapped default face so text scaling narrows it."
   (declare (side-effect-free t))
   (let ((window (list-mode--width-window window)))
-    (max (- (window-body-width window) (max tabulated-list-padding 0)) 1)))
+    (max (- (window-body-width window 'remap)
+            (max tabulated-list-padding 0))
+         1)))
 
 ;;; Cells
 
@@ -1712,7 +1719,8 @@ at nil.
   (setq-local list-mode--render-header-line nil)
   (list-value--install-things)
   (add-hook 'pre-redisplay-functions #'list-mode--pre-redisplay nil t)
-  (add-hook 'context-menu-functions #'list-mode-context-menu nil t))
+  (add-hook 'context-menu-functions #'list-mode-context-menu nil t)
+  (add-hook 'text-scale-mode-hook #'list-mode--text-scale-changed nil t))
 
 (defun list-mode-init ()
   "Initialize the current buffer from `list-mode-columns'.
@@ -2385,20 +2393,31 @@ change that no window event reports still reaches the marks."
              (eq (window-buffer window) (current-buffer)))
     (list-mode-mark-stale-rows window)))
 
-(defun list-mode--window-size-changed (frame)
-  "Refit the tables that FRAME shows after a size change.
+(defun list-mode--refit-window (window)
+  "Refit the table in WINDOW when its column budget changed.
 A table that keeps its width reprints nothing, and a table whose
 mode did not install its columns yet stays as it is."
+  (with-current-buffer (window-buffer window)
+    (when (and (derived-mode-p 'list-mode)
+               (> (length (or list-mode--base-columns
+                              list-mode-columns))
+                  0))
+      (let ((width (list-mode--available-width window)))
+        (unless (equal width list-mode--fit-width)
+          (setq-local list-mode--fit-width width)
+          (list-mode-reprint window))))))
+
+(defun list-mode--window-size-changed (frame)
+  "Refit the tables that FRAME shows after a size change."
   (dolist (window (window-list frame 'no-minibuffer))
-    (with-current-buffer (window-buffer window)
-      (when (and (derived-mode-p 'list-mode)
-                 (> (length (or list-mode--base-columns
-                                list-mode-columns))
-                    0))
-        (let ((width (list-mode--available-width window)))
-          (unless (equal width list-mode--fit-width)
-            (setq-local list-mode--fit-width width)
-            (list-mode-reprint window)))))))
+    (list-mode--refit-window window)))
+
+(defun list-mode--text-scale-changed ()
+  "Refit the table after a text scale change in the current buffer.
+One buffer shares one column format, so the window that chooses the
+width is the only one that refits it."
+  (when (get-buffer-window-list (current-buffer) nil t)
+    (list-mode--refit-window (list-mode--width-window))))
 
 (add-hook 'window-size-change-functions #'list-mode--window-size-changed)
 

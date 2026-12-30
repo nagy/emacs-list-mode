@@ -477,9 +477,12 @@ and status, and visits the chosen row through its `list-row-visit`.
   column, so a fit that skipped its cells printed past the window edge.
   A column with a wide content and a short label declares `:min-width`,
   or the fit shrinks it to the few characters of its header.
-- The resize hook skips a table whose columns the mode did not install
-  yet, and it passes its own window to the reprint.  A fit that reads
-  the selected window instead overflows the window that changed.
+- The resize hook and the buffer-local `text-scale-mode-hook` skip a
+  table whose columns the mode did not install yet.  Both refit through
+  one helper that measures `window-body-width` with `'remap`, so text
+  scaling narrows the budget, and it passes the window it measured to
+  the reprint.  A fit that reads the selected window instead overflows
+  the window that changed.
 - A map row carries its `:key` and `:formatter` in the plist of the
   column, never in a second vector: the fit, the header and the sort key
   address one `list-mode-columns`.  The `:face` of a column rides the
