@@ -175,8 +175,13 @@ The string may carry properties of the mode that built it."
   "true")
 
 (cl-defmethod list-value-text ((value symbol))
-  "Return VALUE as the name of the symbol."
-  (symbol-name value))
+  "Return VALUE as the name of the symbol.
+A keyword takes `font-lock-builtin-face', as Emacs Lisp mode paints
+it."
+  (let ((text (symbol-name value)))
+    (if (keywordp value)
+        (propertize text 'face 'font-lock-builtin-face)
+      text)))
 
 (cl-defmethod list-value-text ((value vector))
   "Return VALUE as its rendered elements joined by a comma."

@@ -60,6 +60,14 @@
   (should (equal "true" (list-value-text t)))
   (should (equal "alpha" (list-value-text 'alpha))))
 
+(ert-deftest list-mode-value-text-paints-a-keyword ()
+  "A keyword takes the builtin face, as Emacs Lisp mode paints it."
+  (let ((text (list-value-text :alpha)))
+    (should (equal ":alpha" (substring-no-properties text)))
+    (should (eq 'font-lock-builtin-face
+                (get-text-property 0 'face text)))
+    (should-not (get-text-property 0 'face (list-value-text 'alpha)))))
+
 (ert-deftest list-mode-value-text-joins-a-sequence ()
   "A list and a vector render each element and join them."
   (should (equal "a, 2, true"
