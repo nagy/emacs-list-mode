@@ -104,7 +104,7 @@ _Avoid_: Value type, rich text, object
 
 **Path value**:
 The `list-path` record of a file name, an optional position and a `kind`.
-The renderer abbreviates the name, shortens it through `tired-shorten-path` when tired is loaded, paints a directory in `list-value-directory` and a missing path in `list-value-missing`, and leaves a file that exists to the face of its column.
+The renderer shortens the name through `tired-shorten-path` when tired is loaded, paints a directory in `list-value-directory` and a missing path in `list-value-missing`, and leaves a file that exists to the face of its column.
 _Avoid_: File value, filename value
 
 **Link value**:

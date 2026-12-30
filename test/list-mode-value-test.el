@@ -195,7 +195,7 @@ type first would reuse the method and never load the layer again."
 ;;; Paths
 
 (ert-deftest list-mode-value-path-text ()
-  "The text of a path abbreviates the name and appends the position."
+  "The text of a path keeps its name and appends the position."
   (list-mode-value-test--without-shorteners
    (let ((text (list-value-text (list-path-create :path "/nonexistent/list-mode"
                                                   :line 7 :column 3))))
@@ -206,15 +206,31 @@ type first would reuse the method and never load the layer again."
 (ert-deftest list-mode-value-path-shortens-with-tired ()
   "The path text uses the tired rule and keeps the real path."
   (list-mode-value-test--without-shorteners
-   (cl-letf (((symbol-function 'tired-shorten-path)
-              (lambda (path)
-                (if (string-match-p "nix/store" path) "store:thing" path))))
-     (let* ((path "/nix/store/abcdef-list-mode")
-            (text (list-value-text (list-path-create :path path))))
-       (should (equal "store:thing" text))
-       (should (equal path
-                      (list-path-path
-                       (get-text-property 0 'list-value text))))))))
+   (let ((seen nil))
+     (cl-letf (((symbol-function 'tired-shorten-path)
+                (lambda (path)
+                  (setq seen path)
+                  (if (string-match-p "nix/store" path) "store:thing" path))))
+       (let* ((path "/nix/store/abcdef-list-mode")
+              (text (list-value-text (list-path-create :path path))))
+         (should (equal "store:thing" text))
+         (should (equal path seen))
+         (should (equal path
+                        (list-path-path
+                         (get-text-property 0 'list-value text)))))))))
+
+(ert-deftest list-mode-value-path-passes-the-absolute-name-to-tired ()
+  "Tired reads the absolute path before any abbreviation."
+  (list-mode-value-test--without-shorteners
+   (let ((home-path (expand-file-name "~/project")))
+     (cl-letf (((symbol-function 'tired-shorten-path)
+                (lambda (path)
+                  (if (string-prefix-p (expand-file-name "~") path)
+                      "~/short"
+                    path))))
+       (should (equal "~/short"
+                      (list-value-text
+                       (list-path-create :path home-path))))))))
 
 (ert-deftest list-mode-value-path-directory-face ()
   "A directory paints in the face that inherits the Dired one."

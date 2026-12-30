@@ -258,17 +258,12 @@ that stats once sets the slot and pays no stat at print."
 
 (defun list-value--path-text (path)
   "Return PATH shortened for display.
-An absolute local path goes through `abbreviate-file-name' first, so
-a shorthand rule matches the text that a reader sees.  When tired is
-loaded, `tired-shorten-path' then applies `tired-shorthand-rules', so
-a rule that a reader sets for a link target reaches a store path too."
-  (let ((abbreviated (if (and (stringp path)
-                              (string-match-p "\\`[/~]" path))
-                         (abbreviate-file-name path)
-                       path)))
-    (if (fboundp 'tired-shorten-path)
-        (tired-shorten-path abbreviated)
-      abbreviated)))
+When tired is loaded, `tired-shorten-path' applies
+`tired-shorthand-rules' to the path as given, so a rule matches the
+absolute name and not its abbreviated form."
+  (if (fboundp 'tired-shorten-path)
+      (tired-shorten-path path)
+    path))
 
 (defun list-value--path-kind (value)
   "Return the file system kind of the path VALUE.
@@ -292,10 +287,9 @@ of its column, and a missing path takes the error face."
 
 (cl-defmethod list-value-text ((value list-path))
   "Return VALUE as its shortened file name and position.
-The text is shortened by `abbreviate-file-name' and, when tired is
-loaded, by `tired-shorten-path'.  The face follows the file system:
-a directory, a file that exists and a missing path each paint as the
-reader's tooling paints them."
+When tired is loaded, the text is shortened by `tired-shorten-path'.
+The face follows the file system: a directory, a file that exists
+and a missing path each paint as the reader's tooling paints them."
   (let* ((path (list-path-path value))
          (text (list-value--path-text path))
          (line (list-path-line value))
