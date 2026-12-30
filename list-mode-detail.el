@@ -274,12 +274,18 @@ buffer without font-lock displays `face' alone."
     (insert "\n")
     (list-detail--keep-faces start (point))))
 
-(defun list-detail--insert-leaf (path &rest parts)
-  "Insert a leaf section at PATH containing one line of PARTS.
+(defun list-detail--insert-leaf (path value &rest parts)
+  "Insert a leaf section at PATH for VALUE containing PARTS.
 A leaf section has no heading and no `content' marker, so it cannot
-fold, but it gives its line an identity in the section tree."
-  (magit-insert-section (magit-section path)
-    (apply #'list-detail--insert-line parts)))
+fold, but it gives its line an identity in the section tree.  VALUE
+may name a section through `list-value-section', in which case the
+leaf takes that section type and value instead of `magit-section'
+and PATH."
+  (let* ((section (list-value-section value))
+         (type (if section (car section) 'magit-section))
+         (section-value (if section (cdr section) path)))
+    (magit-insert-section ((eval type) section-value)
+      (apply #'list-detail--insert-line parts))))
 
 (defun list-detail--insert-entries (map path indent label-p section-step)
   "Insert the entries of MAP as child sections at PATH and INDENT.
@@ -300,10 +306,12 @@ becomes a headingless leaf section."
             (if (and (null value) (not label-p))
                 (list-detail--insert-leaf
                  entry-path
+                 nil
                  (make-string indent ?\s)
                  text)
               (list-detail--insert-leaf
                entry-path
+               value
                (make-string indent ?\s)
                (if label-p
                    (propertize text 'face 'list-detail-label)

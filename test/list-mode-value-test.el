@@ -102,6 +102,13 @@
   (should (equal (buffer-name)
                  (list-value-text (current-buffer)))))
 
+(ert-deftest list-mode-value-section-defaults-to-nil ()
+  "A value that names no section leaves a leaf on the key path."
+  (should-not (list-value-section nil))
+  (should-not (list-value-section "alpha"))
+  (should-not (list-value-section (list-link-create
+                                   :text "a" :action #'ignore))))
+
 (ert-deftest list-mode-value-text-keeps-its-string-properties ()
   "A string answers itself, with the properties of its mode."
   (let ((text (propertize "alpha" 'face 'bold)))

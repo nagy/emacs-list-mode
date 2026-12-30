@@ -241,6 +241,17 @@ its own.  A nil answer names no thing."
   (when (list-value--layer-now (type-of value))
     (list-value-things value)))
 
+(cl-defgeneric list-value-section (value)
+  "Return VALUE as a section descriptor, or nil.
+A descriptor is a cons (TYPE . SECTION-VALUE).  TYPE is a
+`magit-section' class or a section type in
+`magit--section-type-alist', and SECTION-VALUE becomes the value
+of the leaf section that prints VALUE in a detail buffer.  A nil
+answer keeps the key path of the entry as the value of a plain
+`magit-section' leaf."
+  (ignore value)
+  nil)
+
 (defun list-value-at-point ()
   "Return the typed value at point, or nil."
   (get-text-property (point) 'list-value))

@@ -188,7 +188,9 @@ so a refresh that cannot clear the staleness does not loop under
 `list-value-text`, a generic whose methods answer one string or one
 `(TEXT . PROPERTIES)` cell.  The text carries the value under the
 `list-value` property, so a command reads the value and never parses
-the printed text.  A URL shortens through `buffer-url-pretty-print`
+the printed text.  `list-value-section` answers a section descriptor
+`(TYPE . VALUE)` for a value that a detail leaf should carry as that
+section type, or nil to keep the entry key path.  A URL shortens through `buffer-url-pretty-print`
 when buffer-url is loaded, and a path through `tired-shorten-path`
 when tired is loaded; each call sits behind `fboundp`, because the
 headers name neither dependency.  `list-value-visit` opens it, `list-value-things`
@@ -226,7 +228,8 @@ whose heading names the key and the count, a sequence joins its
 rendered elements, and any other value is a field line.  A scalar or
 nil entry is a headingless leaf section, as a file line is a leaf
 section of a magit status section, so it carries a section identity but
-has no `content` marker and cannot fold.  A nil value in a section
+has no `content` marker and cannot fold.  A typed value may name its
+leaf's section type and value through `list-value-section`.  A nil value in a section
 prints its key alone, the labels of the top map share one column, and
 the keys of the items of a section align within it.  A string key
 prints as written and keeps its text properties, so a key carrying a
@@ -537,7 +540,9 @@ and status, and visits the chosen row through its `list-row-visit`.
 - Every map entry is a child section, as an item of a magit status
   section is a section of its own.  A container map entry is a heading
   section with a `content` marker; a scalar or nil entry is a headingless
-  leaf section with no `content` marker, so it cannot fold.  The count in
+  leaf section with no `content` marker, so it cannot fold.  A typed
+  value may name a section through `list-value-section`; the leaf then
+  carries that section type and value instead of the key path.  The count in
   a heading is the number of child sections, and the key path of an entry
   includes the entry key, so a leaf has an identifier of its own and
   point returns to it.  Blank separator lines belong to the parent or

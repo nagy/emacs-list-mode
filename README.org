@@ -195,6 +195,7 @@ Every map entry is a child section of the section that holds the map, as an item
 A value that is a container map prints as a heading section, with a heading that names the key and counts its child sections, and an entry whose value is ~nil~ prints its key alone.
 Any other value prints as a headingless leaf section, with the label padded in one column across the whole buffer, and a sequence joins its rendered elements.
 A leaf section carries its own section identity, but has no ~content~ marker and cannot fold.
+A typed value may name its leaf's section type and value through ~list-value-section~, so a commit value can become a ~commit~ section for Magit commands.
 A string key prints as written, so it keeps its text properties; a key that carries a ~list-value~ property, such as a link key, answers ~RET~ and a click like a value.
 A hash table keeps no order, so its keys print sorted; an alist and a plist keep the order in which they were written.
 A top-level section starts on a blank line, as the sections of a magit status buffer do, a nested section follows the line above it, and the buffer holds no blank line above its first line.
@@ -247,6 +248,10 @@ A consumer type needs one ~cl-defmethod~ next to its own ~cl-defstruct~, because
   "Return the short hash of the revision VALUE."
   (propertize (substring (revision-hash value) 0 8)
               'list-value value 'face 'font-lock-constant-face))
+
+(cl-defmethod list-value-section ((value revision))
+  "Return VALUE as a section descriptor, or nil."
+  (cons 'commit (revision-hash value)))
 #+end_src
 
 * Columns

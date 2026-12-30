@@ -58,6 +58,20 @@ Point starts at the beginning of the buffer."
     ("Build Inputs" . (("libfoo" . "a") ("libbar" . "b"))))
   "Detail map of the fixture, in the order of a reader.")
 
+(cl-defstruct (list-mode-detail-test-commit
+               (:constructor list-mode-detail-test-commit-create))
+  "A commit value of the detail fixture."
+  revision)
+
+(cl-defmethod list-value-text ((value list-mode-detail-test-commit))
+  "Return the revision text of the commit VALUE."
+  (propertize (list-mode-detail-test-commit-revision value)
+              'list-value value))
+
+(cl-defmethod list-value-section ((value list-mode-detail-test-commit))
+  "Return VALUE as a commit section descriptor."
+  (cons 'test-commit (list-mode-detail-test-commit-revision value)))
+
 ;;; Shape
 
 (ert-deftest list-mode-detail-map-p-accepts-a-container-map ()
@@ -236,6 +250,35 @@ section."
                    (oref (magit-current-section) value)))
     (magit-section-up)
     (should (looking-at-p "Releases"))))
+
+(ert-deftest list-mode-detail-uses-the-section-of-a-typed-value ()
+  "A value that names a section becomes a leaf of that type and value."
+  (list-mode-detail-test--with-detail
+      (list (cons "Revision"
+                  (list-mode-detail-test-commit-create
+                   :revision "f00d")))
+    (should (equal "Revision: f00d\n"
+                   (list-mode-detail-test--text)))
+    (goto-char (point-min))
+    (let ((section (magit-current-section)))
+      (should (eq 'test-commit (oref section type)))
+      (should (equal "f00d" (oref section value)))
+      (should-not (oref section content)))))
+
+(ert-deftest list-mode-detail-keeps-point-on-a-typed-value-section ()
+  "A reprint returns point to a typed value leaf that moved down."
+  (let* ((commit (list-mode-detail-test-commit-create :revision "f00d"))
+         (map (list (cons "Revision" commit)))
+         (row (list-map-row-create :key "k" :object map)))
+    (with-temp-buffer
+      (list-detail-mode)
+      (setq-local list-detail-row row)
+      (list-detail-render)
+      (search-forward "f00d")
+      (setf (list-map-row-object row)
+            (cons (cons "Extra" "x") map))
+      (list-detail-revert)
+      (should (looking-at-p "Revision:")))))
 
 (ert-deftest list-mode-detail-moves-between-entries-as-siblings ()
   "`M-n' and `M-p' step between sibling entry sections."
